@@ -1,0 +1,2 @@
+Metric,ROC_AUC,Height_Deviation_Threshold_m,Valid_Cells,Evaluation_Basis
+Uncertainty Height-Anomaly ROC-AUC,0.683,0.03,4761,Internal floor-height consistency evaluation; not independent physical ground truth.

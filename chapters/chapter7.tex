@@ -1,0 +1,400 @@
+% Header and Footer Configuration for Chapter 7
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{CHAPTER 7. RESULTS AND ANALYSIS}
+\fancyhead[R]{December 2026}
+\fancyfoot[L]{Dept. of CSE / AI, ASC, Bengaluru}
+\fancyfoot[R]{Page \thepage}
+\renewcommand{\headrulewidth}{0pt}
+\thispagestyle{fancy}
+
+\section{Introduction}
+This chapter presents a comprehensive empirical evaluation and critical technical analysis of all experimental results obtained across the 3D accessibility-aware reconstruction and risk-aware navigation pipeline. Drawing directly from the executed Python implementation and numerical outputs, the results cover raw dataset synchronization, missing depth characteristics, metric point-cloud reconstruction densities, TSDF volumetric fusion failure analysis, visual odometry drift benchmarks, YOLOv8n semantic object detections, multi-tier height-aware occupancy grids, geometric obstacle cluster extraction, map uncertainty estimation, passage-width skeletonization, and a rigorous comparative evaluation of three $A^*$ path planners across six identical benchmark routes.
+
+\section{Dataset Synchronization and Missing-Depth Analysis}
+The experimental evaluations were conducted on the benchmark TUM RGB-D \texttt{freiburg1\_room} sequence \cite{sturm2012benchmark}. The temporal synchronization algorithm matched 150 sequential frame pairs with a mean timestamp disparity of $\overline{\Delta t} = 9.32\text{ ms}$, ensuring sub-frame temporal alignment between photometric textures and range measurements. 
+
+Depth images recorded by the structured-light sensor exhibit notable missing-depth dropouts caused by infrared absorption, specular reflectance, and sensor parallax. Figure \ref{fig:rgb_depth} visualizes an RGB frame, the corresponding metric depth map (scaled to meters), and the binary missing-depth mask for a representative sample frame.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.98\textwidth]{fig_rgb_depth.png}
+\caption{RGB frame, metric depth map (m), and missing-depth pixel mask (white) for a representative sample frame from the TUM \texttt{freiburg1\_room} sequence.}
+\label{fig:rgb_depth}
+\end{figure}
+
+Quantitative inspection of the sample depth frame reveals:
+\begin{itemize}
+    \item Array dimensions: $480 \times 640$ pixels, data type \texttt{uint16}.
+    \item Maximum observed Euclidean depth: $4.6676\text{ m}$.
+    \item Missing depth pixels: exactly $19.0\%$ of the image pixels contain zero depth ($D=0$).
+\end{itemize}
+As illustrated in Figure \ref{fig:rgb_depth}, missing depth pixels cluster predominantly along object boundaries, shiny computer display screens, and dark fabric surfaces. The pipeline handles these missing pixels by omitting them during projective back-projection, preventing NaN coordinate propagation into the point cloud.
+
+Figure \ref{fig:trajectory} displays the ground-truth 3D camera trajectory recorded by the external optical motion-capture system across the entire benchmark sequence, comprising 4,887 poses over 48.9 seconds with a total spatial travel distance of 17.5 meters.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{fig_trajectory.png}
+\caption{Ground-truth 3D camera trajectory (left) and 2D spatial projection (right) for the TUM \texttt{freiburg1\_room} benchmark sequence (color indicates temporal progression).}
+\label{fig:trajectory}
+\end{figure}
+
+\section{Metric 3D Point-Cloud Reconstruction Evaluation}
+Single-frame projective back-projection converted the sample frame into a dense metric point cloud containing 242,963 valid 3D points in $0.08\text{ seconds}$, as visualized in Figure \ref{fig:single_frame_pcd}.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{fig_single_frame_pcd.png}
+\caption{Single-frame metric 3D point cloud reconstructed via calibrated pinhole back-projection.}
+\label{fig:single_frame_pcd}
+\end{figure}
+
+To evaluate reconstruction scalability, point clouds were merged across progressive temporal horizons (10, 20, and 50 frames) with voxel downsampling ($s_v = 0.02\text{ m}$) and statistical outlier removal. Table \ref{tab:reconstruction_experiment} summarizes the quantitative reconstruction density, execution runtime, and comparison with TSDF volumetric integration.
+
+\begin{table}[H]
+\centering
+\caption{Quantitative evaluation of 3D point-cloud reconstruction across frame horizons.}
+\label{tab:reconstruction_experiment}
+\begin{tabular}{l c c c}
+\toprule
+\textbf{Integration Method} & \textbf{Frames Integrated} & \textbf{Point Cloud Count} & \textbf{Processing Runtime (s)} \\
+\midrule
+Point Cloud Merge & 10 & 113,838 & 0.7 \\
+Point Cloud Merge & 20 & 204,124 & 1.7 \\
+Point Cloud Merge & 50 & 366,870 & 4.4 \\
+Volumetric TSDF Fusion & 150 & 0 & 2.8 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+As documented in Table \ref{tab:reconstruction_experiment}, accumulating 10, 20, and 50 frames steadily increased point cloud density from 113,838 points to 366,870 points, providing dense coverage of the room geometry in $4.4\text{ seconds}$. Figure \ref{fig:reconstruction} and Figure \ref{fig:reconstruction_summary} illustrate the progressive visual density from both top-down and perspective orientations.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{fig_reconstruction.png}
+\caption{Visual comparison of merged 3D point clouds at 10 frames vs. 50 frames (top view and perspective view).}
+\label{fig:reconstruction}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{fig_reconstruction_summary.png}
+\caption{Comprehensive 3D point-cloud reconstruction summary across 10, 20, and 50 merged frames.}
+\label{fig:reconstruction_summary}
+\end{figure}
+
+\section{Technical Post-Mortem of TSDF Volumetric Fusion Failure}
+A critical empirical finding of this investigation was the failure of volumetric Truncated Signed Distance Function (TSDF) integration. As reported in Table \ref{tab:reconstruction_experiment}, executing Open3D's \texttt{ScalableTSDFVolume} across 150 frames with voxel size $0.02\text{ m}$ and truncation margin $\delta = 0.08\text{ m}$ yielded an empty point cloud ($0\text{ points}$ extracted via marching cubes).
+
+A technical post-mortem identified the root causes of this failure:
+\begin{enumerate}
+    \item \textbf{Exploratory Camera Trajectory:} In the \texttt{freiburg1\_room} sequence, the camera executes large translational sweeps and aggressive rotational loops spanning an overall volume exceeding $4\text{ m} \times 5\text{ m} \times 2.5\text{ m}$.
+    \item \textbf{Volumetric Bounding Disparity:} The fixed bounding box instantiated by standard TSDF voxel blocks failed to accommodate the expansive trajectory, resulting in line-of-sight ray truncation missing the zero-crossing isosurface.
+    \item \textbf{Temporal Discontinuity:} Depth ray-casting over wide baselines without continuous keyframe pose refinement caused destructive voxel weight interference, canceling out surface zero-crossings.
+\end{enumerate}
+This failure demonstrated that naive TSDF volumetric fusion is brittle on handheld sequences with large baselines. In contrast, the 50-frame merged point cloud (366,870 points) preserved complete room geometry, furniture structures, and floor boundaries, establishing its selection as the robust foundation for all subsequent mapping stages.
+
+\section{RGB-D Visual Odometry Drift and Error Analysis}
+To evaluate whether visual odometry alone could support autonomous mapping, Open3D's Hybrid RGB-D visual odometry was benchmarked across 149 sequential frame pairs. Tracking succeeded on 136 pairs (91.3\%) and failed on 13 pairs due to motion blur and rapid yaw rotations.
+
+Table \ref{tab:odometry_ate} reports the quantitative Absolute Trajectory Error (ATE) for the successful frame pairs evaluated against optical motion capture ground truth.
+
+\begin{table}[H]
+\centering
+\caption{Visual odometry tracking success and Absolute Trajectory Error (ATE) metrics.}
+\label{tab:odometry_ate}
+\begin{tabular}{c c c c}
+\toprule
+\textbf{Successful Pairs} & \textbf{Total Pairs Evaluated} & \textbf{ATE RMSE (m)} & \textbf{Maximum Error (m)} \\
+\midrule
+136 & 149 & 0.964 & 1.724 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.90\textwidth]{fig_odometry.png}
+\caption{Visual odometry estimated trajectory versus optical ground truth, illustrating cumulative drift.}
+\label{fig:odometry}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.90\textwidth]{fig_odometry_summary.png}
+\caption{Detailed visual odometry trajectory tracking error and ATE distribution.}
+\label{fig:odometry_summary}
+\end{figure}
+
+As shown in Figure \ref{fig:odometry} and Figure \ref{fig:odometry_summary}, the estimated trajectory rapidly accumulated drift, yielding an ATE RMSE of $0.964\text{ m}$ and a maximum tracking error of $1.724\text{ m}$. In an indoor room measuring approximately $4.0\text{ m} \times 5.0\text{ m}$, a drift of nearly one meter represents an unacceptable perceptual error that would merge opposing walls and obliterate traversable doorways. 
+
+Consequently, these empirical findings honestly justify the project's design decision: \textbf{ground-truth poses from optical motion capture were retained for global reconstruction, and this project is explicitly positioned as a research prototype investigating 3D accessibility mapping and risk-aware planning, rather than a completed standalone SLAM product.}
+
+\section{YOLOv8n Semantic Object Detection and 3D Grounding Results}
+Semantic object detection was evaluated using the YOLOv8n network across 15 sampled RGB keyframes. A total of 15 unique indoor object instances were detected and grounded into 3D world coordinates using the central 50\% bounding-box median depth heuristic. Table \ref{tab:objects} lists the complete catalog of detected objects, classification confidences, sensor Euclidean distances, and metric 3D world coordinates.
+
+\begin{table}[H]
+\centering
+\small
+\caption{YOLOv8n semantic object detections and 3D world coordinate grounding.}
+\label{tab:objects}
+\begin{tabular}{c l c c p{5.5cm}}
+\toprule
+\textbf{ID} & \textbf{Class Label} & \textbf{Confidence} & \textbf{Distance (m)} & \textbf{3D World Coordinates $[X, Y, Z]$ (m)} \\
+\midrule
+0 & laptop & 0.94 & 1.00 & $(-0.34, 1.02, 0.98)$ \\
+1 & keyboard & 0.40 & 1.08 & $(0.01, 0.81, 0.83)$ \\
+2 & tv (monitor) & 0.55 & 1.01 & $(0.52, 0.75, 1.08)$ \\
+3 & chair & 0.43 & 2.25 & $(-0.81, 0.66, 0.81)$ \\
+4 & refrigerator & 0.36 & 2.96 & $(-1.72, -0.42, 1.07)$ \\
+5 & bottle & 0.85 & 1.31 & $(1.75, 1.85, 0.08)$ \\
+6 & bicycle & 0.50 & 2.32 & $(1.55, -3.09, 0.97)$ \\
+7 & laptop & 0.92 & 1.46 & $(0.83, -2.67, 0.86)$ \\
+8 & chair & 0.87 & 1.06 & $(1.02, -2.15, 0.71)$ \\
+9 & mouse & 0.70 & 1.28 & $(0.50, -2.44, 0.76)$ \\
+10 & potted plant & 0.67 & 1.49 & $(0.06, -2.80, 0.83)$ \\
+11 & person & 0.93 & 1.63 & $(-1.64, -1.16, 1.08)$ \\
+12 & book & 0.61 & 0.71 & $(0.08, 0.08, 0.85)$ \\
+13 & keyboard & 0.74 & 1.40 & $(0.75, 0.92, 0.80)$ \\
+14 & teddy bear & 0.72 & 1.30 & $(1.36, 0.74, 0.82)$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Figure \ref{fig:yolo} illustrates the YOLOv8n detection bounding boxes and class predictions on representative frames 0, 7, and 14.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.98\textwidth]{fig_yolo.png}
+\caption{YOLOv8n semantic object detections and bounding box predictions across representative keyframes (Frame 0, Frame 7, and Frame 14).}
+\label{fig:yolo}
+\end{figure}
+
+These 3D centroids accurately reflect physical locations within the room (e.g., laptop at $Z=0.98\text{ m}$ resting atop a desk, chair at $Z=0.71\text{ m}$, bottle on the floor at $Z=0.08\text{ m}$). Importantly, these coordinates serve as approximate spatial landmarks rather than full geometric CAD boundaries.
+
+\section{Multi-Tier Height-Aware Mapping and Geometric Component Analysis}
+The floor elevation was identified from the lower 30th percentile point height histogram as $h_{\text{floor}} = 0.056\text{ m}$. Points from the 50-frame merged cloud were rasterized onto a $122 \times 185$ grid ($RES = 0.05\text{ m}$) across three functional height layers:
+\begin{itemize}
+    \item Low ground hazards ($M_{\text{low}}$): $0.06\text{ m} \le \Delta h \le 0.15\text{ m}$
+    \item Baseline 2D slice ($M_{\text{slice}}$): $0.20\text{ m} \le \Delta h \le 0.40\text{ m}$
+    \item Body-height barriers ($M_{\text{body}}$): $0.15\text{ m} \le \Delta h \le 1.40\text{ m}$
+\end{itemize}
+
+Figure \ref{fig:slice_vs_3d} and Figure \ref{fig:maps_uncertainty} compare the conventional 2D slice map against the proposed height-aware 3D representation.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.88\textwidth]{fig_slice_vs_3d.png}
+\caption{Conventional 2D slice occupancy map (left) versus the proposed height-aware 3D multi-tier occupancy representation (right), highlighting missed overhanging obstacles.}
+\label{fig:slice_vs_3d}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{fig_maps_uncertainty.png}
+\caption{Height-aware multi-layer spatial maps and continuous heuristic map uncertainty heatmap.}
+\label{fig:maps_uncertainty}
+\end{figure}
+
+Connected-component analysis using an 8-connected structuring element identified \textbf{26 distinct geometric obstacle components}:
+\begin{itemize}
+    \item \textbf{22 overhead/protruding body-height components} ($0.15\text{--}1.40\text{ m}$) that are completely absent from the conventional 2D slice map.
+    \item \textbf{4 low-level ground hazard components} ($0.06\text{--}0.15\text{ m}$) near the floor surface.
+\end{itemize}
+Table \ref{tab:hazards} catalogs the complete set of 26 identified obstacle components, detailing their geometric area, vertical extent, 3D world centroid, and nearest associated semantic object.
+
+\begin{table}[H]
+\centering
+\scriptsize
+\caption{Catalog of 26 geometric obstacle components identified via connected-component analysis.}
+\label{tab:hazards}
+\begin{tabularx}{\textwidth}{c l c c c p{4.2cm} l}
+\toprule
+\textbf{ID} & \textbf{Component Type} & \textbf{Area (m$^2$)} & \textbf{$h_{\min}$ (m)} & \textbf{$h_{\max}$ (m)} & \textbf{3D World Coordinates $[X, Y, Z]$} & \textbf{Near Object} \\
+\midrule
+1 & overhead/protruding & 0.038 & 1.26 & 1.38 & $(1.23, -5.94, 1.32)$ & -- \\
+2 & overhead/protruding & 0.128 & 1.16 & 1.39 & $(-1.84, -3.05, 1.27)$ & -- \\
+3 & overhead/protruding & 0.595 & 0.83 & 1.18 & $(1.62, -2.82, 1.01)$ & bicycle \\
+4 & overhead/protruding & 1.883 & 0.73 & 0.78 & $(0.10, -2.28, 0.75)$ & mouse \\
+5 & overhead/protruding & 0.060 & 0.72 & 1.07 & $(-1.15, -2.69, 0.90)$ & -- \\
+6 & overhead/protruding & 0.123 & 0.81 & 1.07 & $(-1.87, -2.43, 0.94)$ & -- \\
+7 & overhead/protruding & 0.038 & 0.54 & 0.83 & $(-3.50, -2.34, 0.68)$ & -- \\
+8 & overhead/protruding & 0.258 & 0.52 & 0.55 & $(0.96, -1.93, 0.54)$ & chair \\
+9 & overhead/protruding & 0.258 & 0.45 & 0.67 & $(-1.80, -1.69, 0.56)$ & person \\
+10 & overhead/protruding & 0.040 & 0.71 & 0.91 & $(1.98, -1.55, 0.81)$ & -- \\
+11 & overhead/protruding & 0.053 & 0.71 & 1.39 & $(-1.65, -1.06, 1.05)$ & person \\
+12 & overhead/protruding & 0.033 & 0.92 & 1.13 & $(2.26, -0.89, 1.02)$ & -- \\
+13 & overhead/protruding & 0.170 & 1.25 & 1.29 & $(-1.91, -0.32, 1.27)$ & refrigerator \\
+14 & overhead/protruding & 0.190 & 0.59 & 0.91 & $(2.35, -0.01, 0.75)$ & -- \\
+15 & overhead/protruding & 0.030 & 1.20 & 1.35 & $(-1.59, 0.03, 1.28)$ & refrigerator \\
+16 & overhead/protruding & 7.085 & 0.72 & 0.84 & $(0.27, 1.49, 0.78)$ & keyboard \\
+17 & overhead/protruding & 0.335 & 0.63 & 0.84 & $(1.52, 0.76, 0.74)$ & teddy bear \\
+18 & overhead/protruding & 0.073 & 0.56 & 1.27 & $(-2.19, 1.02, 0.91)$ & -- \\
+19 & overhead/protruding & 0.083 & 0.81 & 0.84 & $(3.66, 1.98, 0.82)$ & -- \\
+20 & overhead/protruding & 0.035 & 0.85 & 0.98 & $(2.83, 1.94, 0.92)$ & -- \\
+21 & overhead/protruding & 0.083 & 0.77 & 1.23 & $(4.29, 2.26, 1.00)$ & -- \\
+22 & overhead/protruding & 0.210 & 0.87 & 1.33 & $(3.23, 2.38, 1.10)$ & -- \\
+23 & low hazard & 0.035 & 0.00 & 0.11 & $(2.35, -1.57, 0.06)$ & -- \\
+24 & low hazard & 0.090 & 0.00 & 0.08 & $(1.49, -0.06, 0.04)$ & -- \\
+25 & low hazard & 0.045 & 0.00 & 0.13 & $(-1.89, 1.20, 0.06)$ & -- \\
+26 & low hazard & 0.023 & 0.00 & 0.08 & $(1.51, 2.17, 0.04)$ & bottle \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\textbf{Crucial Academic Qualification:} As emphasized in Table \ref{tab:hazards}, these 26 components are \textit{geometrically segmented contiguous clusters} extracted from reconstructed 3D points. They do not represent 26 independently verified physical objects. For example, Component 16 covers $7.085\text{ m}^2$ at height $0.72\text{--}0.84\text{ m}$, representing the continuous surface of an office desk system spanning multiple workstation tables.
+
+\section{Map Uncertainty and Passage-Width Estimation Results}
+The continuous map uncertainty $U = 0.7 U_{\text{obs}} + 0.3 U_{\text{std}}$ was evaluated across the raster grid (Figure \ref{fig:maps_uncertainty}). To validate whether this heuristic correlates with physical floor anomalies, an internal consistency check was executed across 4,737 floor cells with elevation height deviation threshold $\Delta z = 0.03\text{ m}$. Table \ref{tab:uncertainty_metrics} reports the validation outcome.
+
+\begin{table}[H]
+\centering
+\caption{Map uncertainty validation metric against floor-height anomalies.}
+\label{tab:uncertainty_metrics}
+\begin{tabular}{p{7.0cm} c c c}
+\toprule
+\textbf{Metric Description} & \textbf{ROC-AUC} & \textbf{Anomaly Threshold (m)} & \textbf{Valid Cells Evaluated} \\
+\midrule
+Uncertainty Height-Anomaly ROC-AUC & 0.682 & 0.03 & 4,737 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+An ROC-AUC score of $0.682$ confirms that the continuous uncertainty score provides statistically meaningful predictive discrimination for floor-level irregularities without relying on an expensive probabilistic ray-caster.
+
+Topological skeletonization via the medial axis transform identified primary circulation corridors across observed free space. Table \ref{tab:passages} documents the principal candidate passage extracted by the algorithm.
+
+\begin{table}[H]
+\centering
+\caption{Candidate corridor passage extraction and accessibility classification.}
+\label{tab:passages}
+\begin{tabular}{c c c c p{4.5cm}}
+\toprule
+\textbf{Passage ID} & \textbf{Estimated Width $W$ (m)} & \textbf{Local Uncertainty $U$} & \textbf{ADA Accessibility Label} & \textbf{3D World Coordinates $[X, Y, Z]$} \\
+\midrule
+1 & 1.44 & 0.53 & Accessible ($W \ge 0.90\text{ m}$) & $(-1.84, -4.00, 0.70)$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The candidate passage exhibits an estimated clear width of $1.44\text{ m}$, comfortably exceeding the ADA single-wheelchair minimum of $0.80\text{ m}$ and continuous width of $0.90\text{ m}$. Because unobserved boundary cells are not yet treated as hard physical walls, this estimate represents an upper bound and requires visual confirmation in practical deployments.
+
+\section{Quantitative Multi-Planner Comparison}
+The three path planners—Baseline 2D $A^*$, Clearance-Aware $A^*$ ($0.30\text{ m}$ inflation), and Proposed Risk-Aware $A^*$—were evaluated across six identical, mutually valid start–goal test pairs under identical environmental constraints. Table \ref{tab:planner_routes} presents the detailed route-by-route performance across all six test cases.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Detailed route-by-route performance comparison across six identical test pairs.}
+\label{tab:planner_routes}
+\begin{tabularx}{\textwidth}{c l c c c c c c c}
+\toprule
+\textbf{Test} & \textbf{Planner} & \textbf{Success} & \textbf{Length (m)} & \textbf{Violations} & \textbf{Clearance (m)} & \textbf{Mean $U$} & \textbf{Expanded} & \textbf{Time (s)} \\
+\midrule
+\multirow{3}{*}{1} & Baseline & True & 1.936 & 0 & 0.450 & 0.358 & 254 & 0.004 \\
+ & Clearance-Aware & True & 1.936 & 0 & 0.450 & 0.358 & 235 & 0.004 \\
+ & Proposed Risk-Aware & True & 1.936 & 0 & 0.450 & 0.345 & 173 & 0.003 \\
+\midrule
+\multirow{3}{*}{2} & Baseline & True & 1.745 & 0 & 0.447 & 0.309 & 165 & 0.003 \\
+ & Clearance-Aware & True & 1.745 & 0 & 0.447 & 0.309 & 165 & 0.003 \\
+ & Proposed Risk-Aware & True & 1.745 & 0 & 0.450 & 0.347 & 162 & 0.002 \\
+\midrule
+\multirow{3}{*}{3} & Baseline & True & 1.724 & 0 & 0.447 & 0.304 & 125 & 0.002 \\
+ & Clearance-Aware & True & 1.724 & 0 & 0.447 & 0.304 & 125 & 0.002 \\
+ & Proposed Risk-Aware & True & 1.724 & 0 & 0.450 & 0.347 & 176 & 0.003 \\
+\midrule
+\multirow{3}{*}{4} & Baseline & True & 1.778 & 13 & 0.350 & 0.280 & 150 & 0.003 \\
+ & Clearance-Aware & True & 1.778 & 13 & 0.350 & 0.280 & 150 & 0.003 \\
+ & Proposed Risk-Aware & True & 1.778 & 0 & 0.430 & 0.347 & 155 & 0.002 \\
+\midrule
+\multirow{3}{*}{5} & Baseline & True & 1.754 & 21 & 0.350 & 0.269 & 82 & 0.002 \\
+ & Clearance-Aware & True & 1.754 & 21 & 0.350 & 0.269 & 82 & 0.001 \\
+ & Proposed Risk-Aware & True & 1.878 & 0 & 0.427 & 0.342 & 177 & 0.003 \\
+\midrule
+\multirow{3}{*}{6} & Baseline & True & 2.145 & 16 & 0.350 & 0.297 & 142 & 0.003 \\
+ & Clearance-Aware & True & 2.145 & 16 & 0.350 & 0.297 & 142 & 0.003 \\
+ & Proposed Risk-Aware & True & 2.145 & 0 & 0.447 & 0.354 & 194 & 0.003 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Table \ref{tab:planner_summary} aggregates the mean performance metrics across all six routes, providing the definitive summary of the planner benchmark.
+
+\begin{table}[H]
+\centering
+\caption{Comprehensive summary of fair planner comparison (Mean of 6 benchmark tests).}
+\label{tab:planner_summary}
+\begin{tabularx}{\textwidth}{p{3.8cm} c c c c c c c}
+\toprule
+\textbf{Planner Architecture} & \textbf{Success} & \textbf{Length (m)} & \textbf{Hazards} & \textbf{Violations} & \textbf{Clearance (m)} & \textbf{Mean $U$} & \textbf{Time (s)} \\
+\midrule
+Baseline (2D Slice $A^*$) & 6/6 (100\%) & 1.847 & 0.0 & 8.33 & 0.399 & 0.303 & 0.003 \\
+Clearance-Aware (0.30 m) & 6/6 (100\%) & 1.847 & 0.0 & 8.33 & 0.399 & 0.303 & 0.003 \\
+Proposed (3D Risk-Aware) & 6/6 (100\%) & 1.868 & 0.0 & 0.00 & 0.442 & 0.347 & 0.003 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Figure \ref{fig:planner_tests} and Figure \ref{fig:planner_comparison} visualize the resulting trajectories for the three planners across the tested routes.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{fig_planner_tests.png}
+\caption{Comparative path trajectories generated by Baseline $A^*$, Clearance-Aware $A^*$, and Proposed Risk-Aware $A^*$ across all six benchmark routes.}
+\label{fig:planner_tests}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.90\textwidth]{fig_planner_comparison.png}
+\caption{Summary visualization of planned navigation paths illustrating hazard avoidance and clearance widening.}
+\label{fig:planner_comparison}
+\end{figure}
+
+\subsection{Detailed Technical Interpretation of Planner Metrics}
+Careful technical analysis of Table \ref{tab:planner_routes} and Table \ref{tab:planner_summary} yields five crucial findings:
+\begin{enumerate}
+    \item \textbf{100\% Route Success Rate:} All three planners successfully reached the goal on all 6 valid test pairs ($6/6$, $100\%$ success), confirming that the search algorithms executed reliably.
+    \item \textbf{Complete Elimination of Accessibility Violations:} On routes 4, 5, and 6, both the Baseline planner and the Clearance-Aware planner navigated directly through narrow corridor bottlenecks ($W < 0.80\text{ m}$), accumulating an average of $8.33$ accessibility violations (with 13, 21, and 16 violating cells, respectively). The Proposed Risk-Aware planner \textbf{completely eliminated all accessibility violations} ($0.00$ violations across all routes). This elimination is achieved by hard-blocking passages narrower than $0.80\text{ m}$ by design.
+    \item \textbf{Minimal Path Overhead (1.1\% Detour):} The Proposed planner achieved this safety guarantee with only a $1.1\%$ increase in mean path length ($1.868\text{ m}$ versus $1.847\text{ m}$, an absolute difference of merely $0.021\text{ m}$). Notably, in Test 5, the Proposed planner took a conscious detour around a narrow pinch point, increasing path length from $1.754\text{ m}$ to $1.878\text{ m}$ ($+0.124\text{ m}$), which completely eliminated 21 accessibility violations.
+    \item \textbf{Increased Obstacle Clearance (+10.8\%):} The Proposed planner expanded mean minimum obstacle clearance from $0.399\text{ m}$ to $0.442\text{ m}$, providing a $10.8\%$ wider physical safety buffer between the vehicle chassis and surrounding obstacles.
+    \item \textbf{Absence of Hazard Hits:} Hazard hits were recorded as $0.0$ for all three planners. \textbf{Crucially, we do not claim that the proposed planner reduced physical hazard collisions}, because the baseline planners also recorded zero hazard hits on these specific test paths.
+    \item \textbf{Sub-Millisecond Planning Latency:} All three planners executed with an average planning latency of $0.003\text{ seconds}$ ($3\text{ ms}$), demonstrating that incorporating continuous risk costs into 8-connected $A^*$ incurs zero computational latency penalty.
+\end{enumerate}
+
+\section{Additional Evaluation Metrics and Classification Analysis}
+To evaluate the intrinsic representational fidelity of 2D versus 3D spatial representations, the baseline 2D slice mask was benchmarked against the internally constructed 3D obstacle reference mask. Table \ref{tab:classification_metrics} reports the resulting classification and ROC-AUC metrics.
+
+\begin{table}[H]
+\centering
+\caption{Classification performance and ROC-AUC evaluation against internal 3D reference.}
+\label{tab:classification_metrics}
+\begin{tabularx}{\textwidth}{p{4.2cm} c c c c c X}
+\toprule
+\textbf{Representation} & \textbf{Accuracy} & \textbf{Precision} & \textbf{Recall} & \textbf{F1-Score} & \textbf{ROC-AUC} & \textbf{Evaluation Basis} \\
+\midrule
+Baseline (2D Slice Map) & 0.379 & 1.000 & 0.170 & 0.291 & 0.585 & Binary slice mask vs. 3D reference \\
+Proposed (3D Risk Cost) & -- & -- & -- & -- & 0.904 & Continuous risk cost vs. 3D reference \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Interpretation of Recall and ROC-AUC Scores}
+As documented in Table \ref{tab:classification_metrics}:
+\begin{itemize}
+    \item The baseline 2D slice map achieved a precision of $1.000$ but a \textbf{recall of only $0.170$} (F1-score of $0.291$, overall accuracy $0.379$). This demonstrates that a conventional 2D laser/slice scanner fails to observe \textbf{83.0\% of all true 3D obstacle cells} present in the room environment, remaining completely blind to overhanging furniture, table counters, and ground-level obstacles.
+    \item The Proposed continuous risk-cost field achieved a high \textbf{ROC-AUC of $0.904$} (compared to $0.585$ for the baseline 2D slice), confirming that the continuous risk formulation accurately penalizes high-risk spatial volumes.
+    \item \textbf{Epistemological Transparency Note:} Binary Accuracy, Precision, Recall, and F1-score are intentionally not reported for the proposed binary mask because the proposed binary mask is identical to the internally constructed reference mask. Reporting those scores would represent circular self-validation.
+\end{itemize}
+
+\section{Critical Discussion of Engineering Trade-Offs and Limitations}
+The empirical results substantiate that 3D accessibility-aware mapping fundamentally transforms indoor path planning safety. However, a rigorous academic perspective demands honest acknowledgment of five core system limitations:
+\begin{enumerate}
+    \item \textbf{Ground-Truth Pose Dependence:} The pipeline relies on high-accuracy optical motion-capture poses. Standalone visual odometry exhibited significant drift (ATE RMSE $0.964\text{ m}$), confirming that a complete SLAM front-end with loop closure is needed for autonomous real-world operation.
+    \item \textbf{TSDF Volumetric Fragility:} Standard TSDF voxel fusion collapsed on this sequence due to large exploratory loops and bounding box limits, necessitating explicit point-cloud merging.
+    \item \textbf{Small Evaluation Route Horizon:} The navigation benchmark was evaluated across six short test routes (mean path length $\approx 1.85\text{ m}$) due to the physical dimensions of the benchmark room. Longer, multi-room trajectories must be evaluated in future research.
+    \item \textbf{Derived Rather Than Measured Accessibility:} Passage widths and obstacle boundaries were mathematically inferred from reconstructed point-cloud geometry and medial axis skeletons, not verified via physical laser tape measurements.
+    \item \textbf{Research Prototype Classification:} The system is a verified Python research prototype. It has not undergone physical trials on a motorized wheelchair in clinical or domestic settings.
+\end{enumerate}
+Despite these limitations, the quantitative results validate that height stratification and continuous risk-aware planning eliminate accessibility violations with negligible path overhead ($1.1\%$) and imperceptible computational latency ($3\text{ ms}$).

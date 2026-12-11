@@ -1,0 +1,211 @@
+% Header and Footer Configuration for Chapter 4
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{CHAPTER 4. SYSTEM DESIGN}
+\fancyhead[R]{December 2026}
+\fancyfoot[L]{Dept. of CSE / AI, ASC, Bengaluru}
+\fancyfoot[R]{Page \thepage}
+\renewcommand{\headrulewidth}{0pt}
+\thispagestyle{fancy}
+
+\section{Introduction}
+System design forms the architectural blueprint connecting theoretical computer vision formulations with robust algorithmic implementations. This chapter presents the complete structural, algorithmic, and mathematical design of the 3D accessibility-aware indoor reconstruction and risk-conscious path planning pipeline. Both high-level system architecture and low-level subsystem workflows are presented, accompanied by technical architectural diagrams, mathematical cost models, and functional decomposition across every processing stage.
+
+\section{Overall System Architecture}
+The complete system is organized as a modular, feed-forward processing pipeline consisting of six decoupled architectural subsystems:
+\begin{enumerate}
+    \item \textbf{Data Ingestion and Temporal Synchronization Subsystem:} Ingests asynchronous RGB images, 16-bit depth maps, and ground-truth camera poses, performing nearest-neighbor temporal association to generate synchronized multi-modal frame tuples.
+    \item \textbf{3D Metric Point-Cloud Fusion Subsystem:} Employs calibrated pinhole projective geometry to back-project valid depth pixels into 3D camera coordinates, registers them into global world space via 6-DoF transformation matrices, and performs voxel decimation and statistical outlier removal.
+    \item \textbf{Semantic Detection and 3D Grounding Subsystem:} Executes deep convolutional object detection via YOLOv8n, extracts central-patch median depth estimates, and projects detected object centroids into global 3D coordinates.
+    \item \textbf{Multi-Tier Height-Stratified Occupancy Mapping Subsystem:} Automatically detects the dominant floor elevation and quantizes 3D space into stratified horizontal occupancy layers (low ground hazards, baseline 2D slice, body-height obstacles).
+    \item \textbf{Perceptual Uncertainty and Passage-Width Subsystem:} Computes continuous map uncertainty from visual observation density and local floor height variance, while simultaneously extracting topological corridor centrelines and local passage widths via medial axis skeletonization.
+    \item \textbf{Risk-Aware Heuristic Path Planning Engine:} Executes three distinct $A^*$ search architectures under identical environmental constraints, evaluating path length, obstacle clearance, accessibility violations, and navigation safety.
+\end{enumerate}
+
+Figure \ref{fig:high_level_arch} illustrates the high-level end-to-end system architecture, showing data flow from raw sensory streams to comparative route generation.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{fig_high_level_arch.png}
+\caption{High-level architectural workflow of the proposed 3D accessibility-aware reconstruction and risk-aware navigation pipeline.}
+\label{fig:high_level_arch}
+\end{figure}
+
+\section{Low-Level Pipeline Architecture}
+Figure \ref{fig:low_level_arch} details the low-level processing stages that transform the 50-frame merged point cloud into actionable multi-tier occupancy layers, continuous uncertainty scores, and risk-weighted navigation grids.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.98\textwidth]{fig_low_level_arch.png}
+\caption{Detailed low-level architectural pipeline showing multi-tier height stratification, uncertainty fusion, medial axis skeletonization, and the multi-planner navigation layer.}
+\label{fig:low_level_arch}
+\end{figure}
+
+\section{Data Pre-Processing and Synchronization Subsystem}
+Sensory data captured by RGB-D cameras are inherently asynchronous due to hardware capture latencies, differing exposure durations, and USB bus contention. The data pre-processing subsystem resolves temporal disparities between three independent data files:
+\begin{itemize}
+    \item Color image index: $\mathcal{S}_{\text{rgb}} = \{(t_i^{\text{rgb}}, \text{file}_i^{\text{rgb}})\}_{i=1}^{N_{\text{rgb}}}$
+    \item Depth image index: $\mathcal{S}_{\text{depth}} = \{(t_j^{\text{depth}}, \text{file}_j^{\text{depth}})\}_{j=1}^{N_{\text{depth}}}$
+    \item Ground-truth trajectory index: $\mathcal{S}_{\text{gt}} = \{(t_k^{\text{gt}}, \mathbf{t}_k, \mathbf{q}_k)\}_{k=1}^{N_{\text{gt}}}$
+\end{itemize}
+
+For each RGB timestamp $t_i^{\text{rgb}}$, the subsystem searches for the nearest depth frame $j^*$ minimizing absolute temporal disparity:
+\begin{equation}
+    j^* = \arg\min_j |t_j^{\text{depth}} - t_i^{\text{rgb}}|
+\end{equation}
+A matched pair is accepted if and only if:
+\begin{equation}
+    |t_{j^*}^{\text{depth}} - t_i^{\text{rgb}}| < \tau_{\max}
+\end{equation}
+where $\tau_{\max} = 0.02\text{ s}$ ($20\text{ ms}$). Subsequently, the corresponding camera ground-truth pose is associated using the nearest motion-capture timestamp within a $0.05\text{ s}$ window. Validated tuples $\mathcal{F}_m = \{I_{\text{rgb}}, D_{\text{depth}}, T_{w,c}, t_m\}$ are forwarded to the reconstruction engine.
+
+\section{3D Point-Cloud Fusion Subsystem Design}
+The 3D point-cloud fusion subsystem transforms registered 2D pixel coordinates and scalar depth values into a unified metric 3D point cloud.
+\subsection{Projective Back-Projection}
+Given a pixel $(u, v)$ with valid non-zero depth $D(u,v) > 0$, its 3D coordinate $\mathbf{p}_c = [X_c, Y_c, Z_c]^T$ in the camera optical frame is determined by the inverse pinhole projection model:
+\begin{equation}
+    Z_c = \frac{D(u, v)}{s_d}
+\end{equation}
+\begin{equation}
+    X_c = \frac{(u - c_x) \cdot Z_c}{f_x}
+\end{equation}
+\begin{equation}
+    Y_c = \frac{(v - c_y) \cdot Z_c}{f_y}
+\end{equation}
+where $s_d = 5000.0$ is the TUM depth scaling factor, and $f_x, f_y, c_x, c_y$ are the calibrated intrinsic focal lengths and optical center offsets.
+
+\subsection{Rigid Transformation to World Frame}
+The camera pose is parameterized by a translation vector $\mathbf{t} = [t_x, t_y, t_z]^T$ and a unit quaternion $\mathbf{q} = [q_x, q_y, q_z, q_w]^T$. The $3 \times 3$ orthonormal rotation matrix $R(\mathbf{q}) \in \text{SO}(3)$ is computed via the standard Euler-Rodrigues quaternion mapping:
+\begin{equation}
+    R(\mathbf{q}) = \begin{bmatrix}
+    1 - 2(q_y^2 + q_z^2) & 2(q_x q_y - q_z q_w) & 2(q_x q_z + q_y q_w) \\
+    2(q_x q_y + q_z q_w) & 1 - 2(q_x^2 + q_z^2) & 2(q_y q_z - q_x q_w) \\
+    2(q_x q_z - q_y q_w) & 2(q_y q_z + q_x q_w) & 1 - 2(q_x^2 + q_y^2)
+    \end{bmatrix}
+\end{equation}
+The 3D point in the global world coordinate frame $\mathbf{p}_w = [X_w, Y_w, Z_w]^T$ is obtained via homogeneous transformation:
+\begin{equation}
+    \begin{bmatrix} \mathbf{p}_w \\ 1 \end{bmatrix} = T_{w,c} \begin{bmatrix} \mathbf{p}_c \\ 1 \end{bmatrix} = \begin{bmatrix} R(\mathbf{q}) & \mathbf{t} \\ \mathbf{0}^T & 1 \end{bmatrix} \begin{bmatrix} \mathbf{p}_c \\ 1 \end{bmatrix}
+\end{equation}
+
+\subsection{Multi-Frame Decimation and Filtering}
+As frames are accumulated, spatial point redundancy grows linearly. The subsystem applies voxel grid downsampling with voxel leaf size $s_v = 0.02\text{ m}$ ($2\text{ cm}$), followed by Statistical Outlier Removal ($k=20$ nearest neighbors, $\alpha=2.0$ standard deviation multiplier) to strip transient noise and boundary grazing artifacts.
+
+\section{Semantic Object Detection and 3D Grounding Subsystem}
+To endow the geometric map with semantic awareness, the pipeline incorporates the lightweight YOLOv8n deep convolutional neural network. 
+\subsection{2D Bounding Box Regression}
+For a selected RGB frame $I_{\text{rgb}}$, YOLOv8n predicts $K$ bounding boxes:
+\begin{equation}
+    \mathcal{B}_k = \{x_1, y_1, x_2, y_2, c, s_k\}, \quad k \in \{1, \dots, K\}
+\end{equation}
+where $(x_1, y_1)$ and $(x_2, y_2)$ denote top-left and bottom-right pixel coordinates, $c$ is the predicted COCO class label, and $s_k \ge 0.35$ is the detection confidence score.
+
+\subsection{Central-Patch Median Depth Sampling}
+Boundary pixels of 2D bounding boxes frequently encompass background surfaces (e.g., floor or wall behind a chair). To isolate foreground depth reliably, the subsystem crops the central 50\% geometric patch of the bounding box:
+\begin{equation}
+    \mathcal{P}_k = \left[ y_1 + \frac{h}{4} : y_2 - \frac{h}{4}, \quad x_1 + \frac{w}{4} : x_2 - \frac{w}{4} \right]
+\end{equation}
+where $w = x_2 - x_1$ and $h = y_2 - y_1$. The representative object depth $Z_k$ is computed as the statistical median of all valid positive depth pixels within $\mathcal{P}_k$:
+\begin{equation}
+    Z_k = \text{median}\left(\{D(u, v) \mid (u, v) \in \mathcal{P}_k, D(u, v) > 0\}\right)
+\end{equation}
+Using the bounding box center $(u_k, v_k) = \left(\frac{x_1 + x_2}{2}, \frac{y_1 + y_2}{2}\right)$, the metric 3D centroid of the detected object in world coordinates is projected via:
+\begin{equation}
+    \mathbf{p}_w^{\text{obj}} = T_{w,c} \begin{bmatrix} \frac{(u_k - c_x) Z_k}{f_x \cdot s_d} \\ \frac{(v_k - c_y) Z_k}{f_y \cdot s_d} \\ \frac{Z_k}{s_d} \\ 1 \end{bmatrix}
+\end{equation}
+
+\section{Multi-Layer Height-Stratified Occupancy Mapping}
+The core structural innovation of this work is replacing single-height planar mapping with a multi-layer height-stratified spatial occupancy model.
+\subsection{Automated Floor Plane Estimation}
+The floor elevation $h_{\text{floor}}$ is estimated non-parametrically. The subsystem extracts all points whose vertical coordinate $Z_w$ falls within the lower 30th percentile of the point cloud. A histogram is constructed with bin width $\Delta b = 0.02\text{ m}$ ($2\text{ cm}$):
+\begin{equation}
+    h_{\text{floor}} = \text{bin\_edge}\left[\arg\max_b \text{Histogram}(Z_{\text{low}}, \Delta b)\right] + 0.01\text{ m}
+\end{equation}
+In our dataset, this identifies $h_{\text{floor}} = 0.056\text{ m}$ as the ground reference plane.
+
+\subsection{Vertical Height Stratification Layers}
+All 3D points are converted to relative elevations above the floor: $\Delta h = Z_w - h_{\text{floor}}$. The points are projected onto a 2D regular grid with cell resolution $RES = 0.05\text{ m}$ ($5\text{ cm}$) and partitioned into four functional height zones:
+\begin{enumerate}
+    \item \textbf{Low Ground Hazards ($M_{\text{low}}$):} Points with relative height $0.06\text{ m} \le \Delta h \le 0.15\text{ m}$. This band captures door thresholds, cables, low steps, and dropped objects capable of trapping or destabilizing front caster wheels.
+    \item \textbf{Baseline 2D Slice ($M_{\text{slice}}$):} Points with relative height $0.20\text{ m} \le \Delta h \le 0.40\text{ m}$. This corresponds directly to the conventional 2D laser/slice scanner band commonly employed in standard robot navigation stacks.
+    \item \textbf{Body-Height Barriers ($M_{\text{body}}$):} Points with relative height $0.15\text{ m} \le \Delta h \le 1.40\text{ m}$. This band encompasses the entire vertical envelope of a seated wheelchair user, including torso-level table overhangs, wall cabinets, and cantilevering desk surfaces.
+    \item \textbf{Ceiling / Overhead Points:} Points with relative height $\Delta h > 1.40\text{ m}$, discarded as traversable free clearance above the user's head.
+\end{enumerate}
+
+Morphological opening and connected-component area thresholds ($N_{\text{min}} = 6$ cells, equivalent to $0.015\text{ m}^2$) are applied to prune isolated single-pixel noise.
+
+\section{Connected-Component Obstacle Clustering Design}
+To evaluate obstacle structures geometrically, binary connected-component analysis is applied to both $M_{\text{body}}$ and $M_{\text{low}}$ using 8-connected neighborhood structuring elements. For each contiguous cluster $k$:
+\begin{itemize}
+    \item Surface footprint area: $A_k = |S_k| \cdot RES^2 \text{ [m}^2\text{]}$
+    \item Geometric centroid: $(r_0, c_0) = \frac{1}{|S_k|} \sum_{(r, c) \in S_k} (r, c)$
+    \item Elevation bounds: $h_{\min} = \min_{(r, c) \in S_k} \Delta h(r, c)$, and $h_{\max} = \max_{(r, c) \in S_k} \Delta h(r, c)$
+    \item Semantic Association: Proximity matching to the nearest YOLOv8n 3D object centroid within an association radius $r_{\text{assoc}} = 0.80\text{ m}$.
+\end{itemize}
+
+\section{Map Uncertainty Estimation Subsystem}
+To prevent an autonomous planner from traversing unobserved or structurally uncertain regions, the subsystem formulates a continuous, bounded uncertainty score $U(r, c) \in [0, 1]$ for every cell $(r, c)$:
+\begin{equation}
+    U(r, c) = w_{\text{obs}} \cdot U_{\text{obs}}(r, c) + w_{\text{std}} \cdot U_{\text{std}}(r, c)
+\end{equation}
+where $w_{\text{obs}} = 0.7$ and $w_{\text{std}} = 0.3$.
+\begin{enumerate}
+    \item \textbf{Observation Count Decay ($U_{\text{obs}}$):} Cells viewed frequently from multiple camera frames have low observational uncertainty. With saturation threshold $N_{\text{thresh}} = 5$:
+    \begin{equation}
+        U_{\text{obs}}(r, c) = 1.0 - \min\left(1.0, \frac{N_{\text{obs}}(r, c)}{N_{\text{thresh}}}\right)
+    \end{equation}
+    Unobserved cells ($N_{\text{obs}} = 0$) receive maximum uncertainty $U_{\text{obs}} = 1.0$.
+    \item \textbf{Surface Elevation Variance ($U_{\text{std}}$):} For cells containing floor-level points ($\Delta h < 0.25\text{ m}$), the standard deviation of point elevations $\sigma_z(r, c)$ is computed. Normalized by a maximum expected roughness $\sigma_{\max} = 0.05\text{ m}$:
+    \begin{equation}
+        U_{\text{std}}(r, c) = \min\left(1.0, \frac{\sigma_z(r, c)}{\sigma_{\max}}\right)
+    \end{equation}
+\end{enumerate}
+
+\section{Passage-Width Skeletonization and Accessibility Subsystem}
+Evaluating corridor accessibility requires measuring available clear width along travel corridors:
+\begin{enumerate}
+    \item \textbf{Euclidean Distance Transform (EDT):} For every free-floor cell $(r, c)$, the Euclidean distance $d_{\text{obs}}(r, c)$ to the nearest body-height obstacle cell ($M_{\text{body}} = 1$) is computed:
+    \begin{equation}
+        d_{\text{obs}}(r, c) = \min_{(r', c') \in M_{\text{body}}} \sqrt{(r - r')^2 + (c - c')^2} \cdot RES
+    \end{equation}
+    \item \textbf{Medial Axis Skeletonization:} The morphological medial axis transform is computed on the observed free-space floor mask, extracting topological corridor centrelines.
+    \item \textbf{Passage Clearance Calculation:} Along the medial axis, the total passage width $W(r, c)$ is estimated as twice the distance to the nearest obstacle:
+    \begin{equation}
+        W(r, c) \approx 2 \cdot d_{\text{obs}}(r, c)
+    \end{equation}
+    \item \textbf{Accessibility Classification:} Based on ADA standards \cite{ada2010standards}, cells are categorized:
+    \begin{itemize}
+        \item \textbf{Inaccessible (Blocked):} $W(r, c) < 0.80\text{ m}$. Wheelchair cannot physically pass.
+        \item \textbf{Restricted Accessibility:} $0.80\text{ m} \le W(r, c) < 0.89\text{ m}$. Narrow passage requiring heightened caution.
+        \item \textbf{Fully Accessible:} $W(r, c) \ge 0.90\text{ m}$. Conforms to ADA continuous passage guidelines.
+    \end{itemize}
+\end{enumerate}
+
+\section{Navigation Engine and Multi-Planner Architectures}
+To rigorously quantify the navigational benefits of height-aware and accessibility modeling, three distinct $A^*$ path planning architectures were designed to operate over the exact same spatial grid:
+\begin{enumerate}
+    \item \textbf{Planner 1: Baseline 2D $A^*$ Planner:}
+    Represents the industry-standard approach. It performs $A^*$ search exclusively on the binary 2D slice map $M_{\text{slice}}$ ($0.20\text{--}0.40\text{ m}$). Traversal cost across all free cells is uniform ($C=1.0$).
+    \item \textbf{Planner 2: Clearance-Aware $A^*$ Planner:}
+    Simulates standard robot inflation layers. The baseline 2D slice map $M_{\text{slice}}$ is dilated with a fixed circular footprint of radius $R_{\text{inflate}} = 0.30\text{ m}$ (6 grid cells). Traversal cost across uninflated free cells remains uniform ($C=1.0$).
+    \item \textbf{Planner 3: Proposed Risk- and Accessibility-Aware $A^*$ Planner:}
+    Incorporates comprehensive 3D spatial intelligence. A cell is classified as completely impassable (hard-blocked) if:
+    \begin{equation}
+        \text{Blocked}(n) = M_{\text{body}}(n) \lor M_{\text{low}}(n) \lor (W(n) < 0.80\text{ m}) \lor (N_{\text{obs}}(n) == 0)
+    \end{equation}
+    For traversable cells, the continuous traversal cost function $C(n)$ combines base movement with three continuous penalty terms:
+    \begin{equation}
+        C(n) = 1.0 + w_H \cdot H(n) + w_U \cdot U(n) + w_A \cdot A(n)
+    \end{equation}
+    where:
+    \begin{itemize}
+        \item $w_H = 3.0$ is the hazard proximity weight, penalizing cells within $0.40\text{ m}$ of any obstacle:
+        \begin{equation}
+            H(n) = \max\left(0.0, 1.0 - \frac{d_{\text{obs}}(n)}{0.40\text{ m}}\right)
+        \end{equation}
+        \item $w_U = 3.0$ is the uncertainty weight, scaling directly with the continuous map uncertainty score $U(n) \in [0, 1]$.
+        \item $w_A = 2.0$ is the accessibility restriction penalty, assigned $A(n) = 1.0$ if $0.80\text{ m} \le W(n) < 0.89\text{ m}$, and $0.0$ otherwise.
+    \end{itemize}
+\end{enumerate}
+
+During $A^*$ expansion, moving to an adjacent cell $n$ costs $C(n) \cdot 1.0$ for cardinal moves and $C(n) \cdot \sqrt{2}$ for diagonal moves, guided by the admissible octile distance heuristic to guarantee optimal path extraction.

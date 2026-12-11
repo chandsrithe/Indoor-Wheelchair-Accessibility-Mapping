@@ -1,0 +1,6 @@
+method,frames,points,seconds
+merge,10,113838,1.67
+merge,20,204124,3.3
+merge,50,366870,7.97
+TSDF_legacy_ScalableTSDFVolume,150,0,9.46
+TSDF_fixed_VoxelBlockGrid,150,282899,10.28

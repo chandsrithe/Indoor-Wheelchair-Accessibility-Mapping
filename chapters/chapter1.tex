@@ -1,0 +1,91 @@
+% Header and Footer Configuration for Chapter 1
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{CHAPTER 1. INTRODUCTION}
+\fancyhead[R]{December 2026}
+\fancyfoot[L]{Dept. of CSE / AI, ASC, Bengaluru}
+\fancyfoot[R]{Page \thepage}
+\renewcommand{\headrulewidth}{0pt}
+\thispagestyle{fancy}
+
+\section{Background and Context}
+In the contemporary era of intelligent systems, autonomous indoor navigation and robotic assistance have emerged as transformative areas of research within Computer Vision and Robotics. Unlike outdoor mobile platforms that can depend on Global Navigation Satellite Systems (GNSS) for geographic localization, indoor autonomous systems must operate in GPS-denied built environments. These environments are characterized by complex architectural layouts, dense arrangements of furniture, dynamic occupants, narrow passage corridors, and varying illumination. Consequently, indoor mobile systems must rely entirely on onboard perceptual modalities to infer geometry, track motion, identify semantic objects, and plan safe traversals.
+
+Historically, indoor mobile robots have relied on single-beam or planar 2D Light Detection and Ranging (LiDAR) sensors. Such sensors emit laser pulses along a single horizontal scanning plane, generating 2D distance measurements that are rasterized into planar occupancy grid maps \cite{elfes1989using, moravec1985high}. While computationally lean and mathematically robust, planar representations make a severe simplifying assumption: that the world can be faithfully represented by an invariant 2D horizontal slice taken at a fixed height above the ground.
+
+The advent of consumer-grade Red-Green-Blue-Depth (RGB-D) imaging sensors—such as the structured-light Microsoft Kinect, Asus Xtion Pro Live, and Time-of-Flight (ToF) sensors—has revolutionized visual spatial computing \cite{sturm2012benchmark, newcombe2011kinectfusion}. By concurrently delivering dense per-pixel photometric color (RGB) and registered depth information at video framerates (e.g., 30 frames per second at $640 \times 480$ pixel resolution), RGB-D sensors enable the direct back-projection of optical image planes into metric 3D Euclidean space. This multi-modal capability bridges the historic divide between photometric semantic perception and dense 3D metric reconstruction, providing rich spatial data that can capture complex structural details.
+
+\section{Indoor 3D Reconstruction from RGB-D Imagery}
+Three-dimensional reconstruction from visual range sensors forms the perceptual bedrock for spatial understanding. Through the projective geometry of the pinhole camera model, calibrated depth frames can be transformed into dense point clouds, where every point represents a 3D coordinate $[X, Y, Z]^T$ in the camera optical frame. By tracking the six-degree-of-freedom (6-DoF) trajectory of the camera through visual odometry or external motion capture systems, point clouds captured across successive timesteps can be incrementally aligned and merged into a globally coherent coordinate system \cite{rusu20113d, zhou2018open3d}.
+
+Beyond raw point clouds, volumetric representations such as the Truncated Signed Distance Function (TSDF) voxel grids have gained prominence, popularized by architectures such as KinectFusion \cite{newcombe2011kinectfusion, curless1996volumetric}. In a TSDF representation, 3D space is discretized into a uniform volumetric voxel grid, where each voxel stores the weighted running average of the truncated distance to the nearest physical surface. While TSDF fusion produces continuous, smooth zero-crossing isosurfaces suitable for high-fidelity 3D mesh extraction, it imposes strict volumetric memory footprints and is sensitive to camera tracking drift and volumetric bounding box placement. Consequently, point-cloud integration combined with voxel-grid filtering and statistical outlier rejection continues to serve as a highly effective and robust mechanism for dense geometric mapping in computational environments where dense volumetric fusion may struggle.
+
+\section{Accessibility Challenges for Assistive Mobility Platforms}
+While autonomous indoor navigation is widely studied for generic differential-drive delivery robots, assistive mobility platforms—such as powered smart wheelchairs and automated personal transporters—face stringent physical, ergonomic, and accessibility constraints that conventional robotic frameworks overlook. For a typical wheeled mobility platform:
+\begin{enumerate}
+    \item \textbf{Kinematic and Volumetric Footprint:} A standard adult wheelchair possesses a typical chassis width of $0.65\text{--}0.75\text{ m}$ and an overall turning footprint requiring corridor passages of at least $0.80\text{--}0.90\text{ m}$ for safe, non-contact traversal, as codified by accessibility standards such as the Americans with Disabilities Act (ADA) guidelines \cite{ada2010standards}.
+    \item \textbf{Ground-Level Hazard Vulnerability:} Small ground-level obstacles—such as door sills, thick rug borders, dropped books, loose electrical cords, or architectural steps with heights between $0.06\text{ m}$ and $0.15\text{ m}$—can destabilize small front caster wheels, tip the user forward, or cause the wheelchair drive wheels to stall.
+    \item \textbf{Protruding and Overhanging Barriers:} Architectural elements such as cantilevering table counters, wall-mounted air conditioning units, open cabinet doors, and protruding monitor arms frequently overhang at body and head heights ($0.15\text{--}1.40\text{ m}$) while possessing open space underneath. A 2D planar sensor scanning below the table surface will perceive open floor space, resulting in collisions between the wheelchair occupant's torso or head and the overhanging barrier.
+    \item \textbf{Sensory Uncertainty and Occlusion:} Real-world indoor environments contain dead angles, dark surfaces, reflective panes, and areas hidden from the sensor's direct field-of-view (FoV). In these unobserved or poorly observed regions, assuming traversability can lead to fatal navigation failures.
+\end{enumerate}
+
+\section{Problem Statement}
+Conventional 2D occupancy-grid-based navigation systems operate on a fundamental perceptual deficiency: they discard the vertical dimension of the environment. Specifically, current 2D occupancy mapping systems suffer from four distinct limitations:
+\begin{itemize}
+    \item \textbf{Single-Height Slicing Blindness:} Standard 2D maps extract occupancy from a single horizontal cross-section (typically between $0.20\text{ m}$ and $0.40\text{ m}$ above the floor). As a result, they fail to detect low-lying ground obstacles below $0.20\text{ m}$ and torso/head-level protruding obstacles above $0.40\text{ m}$.
+    \item \textbf{Geometric Accessibility Ignorance:} Conventional 2D costmaps treat any free cell as traversable as long as it does not directly intersect an obstacle pixel, ignoring whether the contiguous passage width meets the physical clearance thresholds necessary for wheeled mobility aids.
+    \item \textbf{Observational Uncertainty Blindness:} Standard binary or Bayesian occupancy grids often treat unobserved or sparsely viewed regions identically to validated open space, or inflate them without distinguishing between sensor noise, geometric variance, and complete unobservability.
+    \item \textbf{Lack of Semantic Risk Integration:} Purely geometric maps cannot identify semantic objects (such as humans, chairs, or fragile items) or assign differential navigational risk to areas immediately adjacent to critical entities.
+\end{itemize}
+
+Therefore, the core research problem addressed in this work is: \textit{How can dense 3D visual reconstruction from RGB-D imagery be effectively processed to generate height-aware spatial representations, quantify perceptual uncertainty, identify passage accessibility constraints, and incorporate continuous risk costs into heuristic path planning for safe indoor assistive navigation?}
+
+\section{Research Motivation}
+The primary motivation of this project is to develop an accessible, safe, and computationally practical indoor navigation framework tailored to the real-world safety requirements of assistive mobility aids. In institutional settings such as hospitals, rehabilitation centers, and assisted-living facilities, collisions or entrapments caused by unperceived obstacles or impassable narrow doorways pose severe safety risks. By exploiting dense RGB-D camera data, modern object detection networks (YOLOv8), and multi-tier geometric analysis, we can extract vital spatial awareness without requiring expensive multi-layer 3D LiDAR scanners. 
+
+Moreover, academic transparency and technical honesty are central motivators of this study. Rather than making exaggerated claims of an all-encompassing, production-ready SLAM and wheelchair guidance system, this research seeks to rigorously investigate what can and cannot be achieved using open-source visual pipelines on benchmark datasets, transparently identifying failure modes (such as odometry drift and TSDF volumetric failure) and quantifying the trade-offs between path optimality and accessibility safety.
+
+\section{Project Objectives}
+To address the research problem systematically, this project defines seven concrete, measurable technical objectives:
+\begin{enumerate}
+    \item \textbf{RGB-D Synchronization and Processing:} Synchronize and process RGB and 16-bit depth streams from the TUM RGB-D benchmark dataset (\texttt{freiburg1\_room}), validating timestamp alignment and handling missing depth pixels.
+    \item \textbf{3D Metric Point-Cloud Fusion:} Implement calibrated pinhole camera back-projection to construct metric 3D point clouds, and evaluate multi-frame point-cloud merging against volumetric TSDF reconstruction.
+    \item \textbf{Odometry Trajectory and Drift Evaluation:} Implement and evaluate Open3D Hybrid RGB-D visual odometry across sequential image pairs, quantifying Absolute Trajectory Error (ATE) against motion-capture ground truth.
+    \item \textbf{2D/3D Semantic Object Grounding:} Integrate the YOLOv8n deep convolutional object detector to classify indoor objects, and project their 2D bounding boxes into approximate 3D world coordinates using central-patch median depth filtering.
+    \item \textbf{Multi-Tier Height-Aware Occupancy Mapping:} Formulate an automated floor-plane estimation algorithm, and stratify the reconstructed 3D point cloud into three distinct height layers: low hazards ($0.06\text{--}0.15\text{ m}$), baseline slice ($0.20\text{--}0.40\text{ m}$), and body-height obstacles ($0.15\text{--}1.40\text{ m}$).
+    \item \textbf{Perceptual Uncertainty and Passage-Width Modeling:} Develop a continuous heuristic map uncertainty metric based on observation density and local floor height variance, and implement medial-axis skeletonization to evaluate corridor accessibility widths against ADA standards.
+    \item \textbf{Multi-Planner Comparative Navigation Evaluation:} Implement and compare three A* path planning algorithms—Baseline 2D A*, Clearance-Aware A* (0.30 m inflation), and Proposed Risk-Aware A*—across identical start–goal test pairs, evaluating path length, obstacle clearance, accessibility violations, hazard hits, and planning latency.
+\end{enumerate}
+
+\section{Project Scope and Operational Boundaries}
+To ensure rigorous academic fidelity, the operational boundaries and technical constraints of this research project are explicitly defined:
+\begin{itemize}
+    \item \textbf{Dataset Boundary:} Experimental evaluation is conducted on 150 temporal frames from the publicly available Technical University of Munich (TUM) RGB-D benchmark \texttt{freiburg1\_room} sequence \cite{sturm2012benchmark}.
+    \item \textbf{Trajectory Assumption:} Because RGB-D visual odometry exhibits cumulative drift over extended sequences, high-precision motion-capture ground-truth poses from the TUM benchmark are utilized for the global 3D point-cloud fusion. The system is therefore scoped as a mapping and planning framework, not a standalone visual SLAM system.
+    \item \textbf{Obstacle Component Delineation:} Connected-component analysis on the height-aware map identifies geometric clusters. These clusters represent contiguous geometric volumes and are not independently verified physical objects.
+    \item \textbf{Passage-Width and Accessibility Classification:} Passage widths and hazard designations are mathematically derived from reconstructed point-cloud geometry and medial-axis transforms. They are not physically measured with laser tape or manual surveys.
+    \item \textbf{Prototype Classification:} The software pipeline is developed and verified in Python as an academic research prototype. It does not claim real-world clinical validation on a physical wheelchair platform.
+\end{itemize}
+
+\section{Summary of Project Contributions}
+The primary contributions of this project report are summarized as follows:
+\begin{itemize}
+    \item A fully implemented and documented end-to-end Python pipeline that transforms raw RGB-D imagery into metric 3D point clouds, multi-tier occupancy grids, and uncertainty maps.
+    \item A comparative empirical analysis between multi-frame point-cloud merging and TSDF volumetric integration, documenting the vulnerability of TSDF voxel integration to bounding volume constraints and trajectory drift on sparse sequences.
+    \item A visual odometry drift benchmark utilizing Open3D Hybrid RGB-D odometry, demonstrating an ATE RMSE of 0.964 m across 136 successful frame pairs.
+    \item An automated floor estimation and vertical stratification technique that extracts low-level ground hazards and body-height overhanging barriers, exposing that a conventional 2D slice map achieves only 17.0\% recall against 3D obstacle cells.
+    \item A heuristic uncertainty scoring formulation combining observation counts and floor height variance, validated with an ROC-AUC of 0.682 against height anomalies.
+    \item An accessibility- and risk-aware A* planning architecture that achieves a 100\% route success rate across six identical benchmark pairs, completely eliminating accessibility violations (reducing mean violations from 8.33 to 0.00) and increasing minimum obstacle clearance by 10.8\% (0.442 m vs. 0.399 m) with a negligible path length increase of 1.1\% (1.868 m vs. 1.847 m).
+\end{itemize}
+
+\section{Organization of the Report}
+The remainder of this project report is structured into seven subsequent chapters:
+\begin{itemize}
+    \item \textbf{Chapter 2 (Literature Review):} Surveys relevant academic literature in RGB-D reconstruction, TSDF fusion, visual SLAM, YOLO object detection, occupancy grid mapping, wheelchair accessibility standards, uncertainty modeling, and path planning, concluding with a comparative analysis table and research gaps.
+    \item \textbf{Chapter 3 (System Specifications):} Details the development hardware, software libraries, TUM RGB-D dataset characteristics, camera intrinsic parameters, functional requirements, non-functional requirements, and system assumptions.
+    \item \textbf{Chapter 4 (System Design):} Presents the high-level and low-level system architectures, component block diagrams, multi-layer mapping pipelines, and the formal mathematical design of the risk-aware cost function.
+    \item \textbf{Chapter 5 (System Implementation):} Provides the step-by-step mathematical formulations, back-projection equations, outlier filtering parameters, floor estimation algorithms, uncertainty modeling, passage skeletonization, and A* planner implementations.
+    \item \textbf{Chapter 6 (System Testing):} Details the unit, subsystem, and integration testing methodologies, verification protocols, test-case tables, and evaluation metrics under identical start–goal conditions.
+    \item \textbf{Chapter 7 (Results and Analysis):} Delivers a comprehensive quantitative and qualitative evaluation of all experimental outputs, including reconstruction statistics, odometry drift plots, object detection outputs, multi-layer maps, uncertainty heatmaps, 6-route planner comparison tables, and ROC-AUC curves.
+    \item \textbf{Chapter 8 (Conclusion and Future Scope):} Summarizes the major research outcomes, assesses the fulfillment of project objectives, outlines prototype limitations, and presents directions for future investigation.
+\end{itemize}

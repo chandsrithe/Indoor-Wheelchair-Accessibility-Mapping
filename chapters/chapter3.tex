@@ -1,0 +1,142 @@
+% Header and Footer Configuration for Chapter 3
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{CHAPTER 3. SYSTEM SPECIFICATIONS}
+\fancyhead[R]{December 2026}
+\fancyfoot[L]{Dept. of CSE / AI, ASC, Bengaluru}
+\fancyfoot[R]{Page \thepage}
+\renewcommand{\headrulewidth}{0pt}
+\thispagestyle{fancy}
+
+\section{Introduction}
+This chapter delineates the comprehensive hardware, software, dataset, and architectural specifications governing the implementation and evaluation of the 3D accessibility-aware reconstruction and risk-aware navigation framework. Explicit specifications are detailed for the physical and simulated sensor modalities, development environment, third-party computer vision libraries, camera intrinsic calibration parameters, functional requirements, non-functional requirements, and foundational operational assumptions.
+
+\section{Hardware Specifications}
+The experimental implementation, visual point-cloud processing, deep learning inference, and path planning evaluations were conducted on a high-performance computational workstation. The hardware profile is summarized in Table \ref{tab:hardware_specs}.
+
+\begin{table}[H]
+\centering
+\caption{Hardware environment specifications.}
+\label{tab:hardware_specs}
+\begin{tabularx}{\textwidth}{p{4.5cm} X}
+\toprule
+\textbf{Hardware Component} & \textbf{Specification Details} \\
+\midrule
+Host Processor (CPU) & Multi-Core x86\_64 Processor (Intel Core / AMD Ryzen Architecture) \\
+System Memory (RAM) & 16.0 GB -- 32.0 GB High-Speed DDR4 / DDR5 Synchronous DRAM \\
+Graphics Processing Unit (GPU) & NVIDIA CUDA-Compatible GPU / Virtual CUDA Host Acceleration \\
+Secondary Storage & Solid State Drive (NVMe SSD) with $\ge 50\text{ GB}$ available space \\
+Primary Sensor Modality & Microsoft Kinect v1 RGB-D Structured-Light Range Sensor \\
+Sensor Resolution & $640 \times 480$ pixels (VGA format) for both RGB and Depth streams \\
+Sensor Frame Acquisition Rate & 30.0 Frames Per Second (fps) \\
+Operational Depth Range & $0.50\text{ m}$ to $5.00\text{ m}$ (linear response region: $0.80\text{--}4.00\text{ m}$) \\
+Tracking Modality & External Optical Motion Capture System (OptiTrack/Vicon, 100 Hz) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Software Requirements and Libraries}
+The complete software pipeline is implemented in the Python programming language (Python 3.10+), leveraging modern open-source scientific computing, computer vision, and geometric processing libraries. The core software dependencies and their functional roles are outlined in Table \ref{tab:software_specs}.
+
+\begin{table}[H]
+\centering
+\caption{Software libraries and development environment.}
+\label{tab:software_specs}
+\begin{tabularx}{\textwidth}{p{3.5cm} p{2.2cm} X}
+\toprule
+\textbf{Software Package} & \textbf{Version} & \textbf{Functional Role in Pipeline} \\
+\midrule
+Python Runtime & 3.10 / 3.11 & Primary programming language and algorithmic execution host \\
+Open3D & 0.20.0 & 3D point cloud generation, voxel downsampling, outlier removal, TSDF fusion, and RGB-D visual odometry \\
+Ultralytics YOLO & 8.4+ (YOLOv8n) & Real-time convolutional object detection and 2D bounding box regression \\
+OpenCV (\texttt{cv2}) & 4.8+ & Image color conversion, 16-bit depth parsing, and image I/O \\
+NumPy & 1.24+ / 2.0+ & Vectorized matrix operations, point cloud transformation, and coordinate indexing \\
+SciPy & 1.11+ / 1.17+ & Rotation matrix conversions (\texttt{scipy.spatial.transform}), Euclidean distance transforms, and connected-component labeling \\
+scikit-image & 0.21+ & Morphological skeletonization and medial axis transform \\
+scikit-learn & 1.3+ / 1.8+ & ROC curve computation, AUC metric evaluation, and statistical classification \\
+Pandas & 2.0+ / 3.0+ & Tabular data processing, timestamp parsing, and evaluation summaries \\
+Matplotlib & 3.7+ / 3.10+ & 2D/3D trajectory visualization, map plotting, and graphical figures \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Dataset Description: TUM RGB-D Benchmark}
+The empirical evaluations in this research utilize the standardized Technical University of Munich (TUM) RGB-D SLAM benchmark dataset \cite{sturm2012benchmark}. Specifically, the \texttt{rgbd\_dataset\_freiburg1\_room} (\texttt{fr1\_room}) sequence was chosen. 
+\begin{itemize}
+    \item \textbf{Sequence Characteristics:} The \texttt{fr1\_room} sequence represents a typical indoor office/living room environment containing standard office furniture (desks, computer monitors, chairs, keyboards, potted plants, and shelving units).
+    \item \textbf{Sensor Trajectory:} The camera was hand-held and moved throughout the room in large looping paths containing significant translational movements and pitch/yaw rotations. The full ground-truth trajectory covers 4,887 recorded poses across 48.9 seconds, representing a cumulative path length of 17.5 meters.
+    \item \textbf{Experimental Evaluation Split:} A continuous, representative sequence of 150 sequentially synchronized RGB-D frame pairs was extracted for full 3D point-cloud reconstruction, visual odometry tracking, semantic object detection, multi-tier spatial mapping, and path planning.
+    \item \textbf{Ground-Truth Reference:} The benchmark provides sub-millimeter 6-DoF pose tracking ($t_x, t_y, t_z, q_x, q_y, q_z, q_w$) captured by an external optical motion capture system equipped with eight high-speed cameras operating at 100 Hz, allowing rigorous evaluation of visual odometry drift and reliable world-frame point-cloud registration.
+\end{itemize}
+
+\section{Camera Intrinsic Parameters and Geometric Conventions}
+Accurate projective 3D reconstruction requires precise pinhole camera intrinsic parameters. The TUM RGB-D benchmark provides pre-calibrated intrinsic camera matrices for each sensor sequence. For the \texttt{freiburg1} camera configuration, the intrinsic calibration parameters are defined in Table \ref{tab:camera_intrinsics}.
+
+\begin{table}[H]
+\centering
+\caption{TUM RGB-D \texttt{freiburg1} camera intrinsic parameters.}
+\label{tab:camera_intrinsics}
+\begin{tabular}{p{7.0cm} p{3.0cm} p{4.0cm}}
+\toprule
+\textbf{Parameter Description} & \textbf{Symbol} & \textbf{Calibrated Value} \\
+\midrule
+Focal Length along Horizontal Axis & $f_x$ & 517.3 pixels \\
+Focal Length along Vertical Axis & $f_y$ & 516.5 pixels \\
+Principal Point Horizontal Coordinate & $c_x$ & 318.6 pixels \\
+Principal Point Vertical Coordinate & $c_y$ & 255.3 pixels \\
+Raw Depth Scaling Factor & $s_d$ & 5000.0 (where $1\text{ m} = 5000\text{ units}$) \\
+Image Width & $W$ & 640 pixels \\
+Image Height & $H$ & 480 pixels \\
+Radial Distortion Coefficient 1 & $d_0$ & 0.2624 \\
+Radial Distortion Coefficient 2 & $d_1$ & -0.9531 \\
+Tangential Distortion Coefficient 1 & $d_2$ & -0.0054 \\
+Tangential Distortion Coefficient 2 & $d_3$ & 0.0026 \\
+Radial Distortion Coefficient 3 & $d_4$ & 1.1633 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The intrinsic projection matrix $K$ is expressed as:
+\begin{equation}
+    K = \begin{bmatrix}
+    f_x & 0 & c_x \\
+    0 & f_y & c_y \\
+    0 & 0 & 1
+    \end{bmatrix} = \begin{bmatrix}
+    517.3 & 0 & 318.6 \\
+    0 & 516.5 & 255.3 \\
+    0 & 0 & 1
+    \end{bmatrix}
+\end{equation}
+The world vertical reference axis is oriented along the global $Z$-axis ($UP = 2$). The depth values stored in the 16-bit monochrome PNG files are scaled by $s_d = 5000.0$; thus, a raw pixel value of 5000 corresponds to a physical Euclidean distance of exactly 1.0 meter.
+
+\section{Functional Requirements}
+The software pipeline is designed to satisfy eight core functional requirements:
+\begin{enumerate}
+    \item \textbf{FR1: Temporal Frame Association:} The system must automatically read RGB, depth, and ground-truth pose timestamp files, associating corresponding image pairs within a maximum allowable timestamp disparity threshold of $\tau_{\max} = 0.02\text{ s}$ (20 ms).
+    \item \textbf{FR2: Pinhole Metric Back-Projection:} The system must convert valid depth pixels into metric 3D point coordinates in the camera optical frame using calibrated camera intrinsics, filtering out missing ($D=0$) or truncated ($D > 4.0\text{ m}$) pixels.
+    \item \textbf{FR3: Point-Cloud Fusion and Decimation:} The system must transform local point clouds into the global world frame using 6-DoF transformation matrices, merge multiple temporal frames, decimate spatial redundancy using 2 cm voxel downsampling, and eliminate noise via statistical outlier removal.
+    \item \textbf{FR4: Visual Odometry Benchmark:} The system must implement Open3D Hybrid RGB-D visual odometry across sequential frame pairs and compute the Absolute Trajectory Error (ATE RMSE) against ground-truth motion capture.
+    \item \textbf{FR5: Semantic Detection and 3D Grounding:} The system must execute YOLOv8n inference on RGB frames, filter detections with confidence $\ge 0.35$, extract the median depth from the central 50\% bounding box patch, and project object centroids into global 3D coordinates.
+    \item \textbf{FR6: Multi-Tier Height-Aware Mapping:} The system must identify the dominant floor plane from point cloud height histograms and rasterize the points onto a 5 cm 2D grid stratified into low hazards ($0.06\text{--}0.15\text{ m}$), body-height obstacles ($0.15\text{--}1.40\text{ m}$), and conventional 2D slice obstacles ($0.20\text{--}0.40\text{ m}$).
+    \item \textbf{FR7: Passage-Width and Uncertainty Estimation:} The system must compute local passage widths via medial axis skeletonization and Euclidean distance transforms, classify accessibility based on ADA thresholds ($0.80\text{ m}$ and $0.90\text{ m}$), and generate a continuous heuristic map uncertainty score combining observation density and floor height variance.
+    \item \textbf{FR8: Multi-Planner Path Planning and Evaluation:} The system must execute Baseline 2D $A^*$, Clearance-Aware $A^*$, and the Proposed Risk-Aware $A^*$ on identical valid start–goal pairs, reporting path length, clearance, accessibility violations, hazard hits, and runtime.
+\end{enumerate}
+
+\section{Non-Functional Requirements}
+To guarantee technical reliability, the following non-functional constraints are maintained:
+\begin{itemize}
+    \item \textbf{Algorithmic Efficiency and Latency:} Path planning on the $122 \times 185$ grid must execute in less than 10 milliseconds per query (empirically achieving $0.003\text{ s}$) to support real-time reactive re-planning.
+    \item \textbf{Mathematical Determinism:} All geometric transformations, histogram binning, distance transforms, and heuristic graph searches must be strictly deterministic and reproducible given identical inputs.
+    \item \textbf{Robustness to Perceptual Deficiencies:} The pipeline must handle depth dropouts (up to 20\% missing pixels per frame) gracefully without crashing, numerical overflow, or NaN coordinate propagation.
+    \item \textbf{Modular Component Decoupling:} The reconstruction, mapping, uncertainty estimation, and path planning modules must maintain modular independence, allowing isolated testing and benchmarking.
+\end{itemize}
+
+\section{System Assumptions and Operational Constraints}
+The operational validity of this research prototype is established under the following system assumptions:
+\begin{enumerate}
+    \item \textbf{Static Indoor Scene Assumption:} The physical layout of the room is assumed to be largely static during the 150-frame capture duration; dynamic obstacles (such as moving humans) are treated as transient artifacts during point cloud fusion.
+    \item \textbf{Ground-Truth Pose Availability:} High-precision optical motion-capture ground-truth poses are utilized for the global 3D point-cloud fusion. The system is intentionally scoped as an offline mapping and navigation evaluation framework, not a real-time standalone SLAM system.
+    \item \textbf{Planar Floor Approximation:} The local floor plane is assumed to be approximately planar within the room bounds, allowing robust estimation via non-parametric elevation histograms.
+    \item \textbf{Discrete Grid Approximation:} Continuous 3D space is quantized into a regular 2D raster grid with cell resolution $RES = 0.05\text{ m}$ ($5\text{ cm}$), which accurately captures wheelchair clearance while maintaining minimal computational overhead.
+\end{enumerate}

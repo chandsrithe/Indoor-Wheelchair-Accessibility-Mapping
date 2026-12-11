@@ -1,0 +1,46 @@
+# Secrets, credentials, and environment files
+.env
+.env.*
+*.pem
+*.key
+credentials.json
+
+# Dataset archives and extracted TUM RGB-D data
+*.tgz
+*.tar.gz
+*.zip
+data/
+
+# Python virtual environments, caches, and Jupyter checkpoints
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+
+# Windows binaries and LaTeX toolchain executables
+bin/
+*.exe
+*.dll
+
+# Generated point clouds, large interactive HTML, and model weights
+*.ply
+*.pcd
+*.obj
+*.pt
+*.pth
+*.onnx
+*.weights
+outputs/**/.ultralytics/
+outputs/**/navigation_3d.html
+
+# LaTeX build intermediates and OS metadata
+*.aux
+*.bbl
+*.blg
+*.log
+*.out
+*.toc
+Thumbs.db
+Desktop.ini

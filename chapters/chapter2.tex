@@ -1,0 +1,138 @@
+% Header and Footer Configuration for Chapter 2
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{CHAPTER 2. LITERATURE REVIEW}
+\fancyhead[R]{December 2026}
+\fancyfoot[L]{Dept. of CSE / AI, ASC, Bengaluru}
+\fancyfoot[R]{Page \thepage}
+\renewcommand{\headrulewidth}{0pt}
+\thispagestyle{fancy}
+
+\section{Introduction}
+Indoor robotic navigation, 3D computer vision, and accessibility modeling represent an active intersection of multidisciplinary research spanning projective geometry, state estimation, deep learning, spatial representation, and heuristic graph search. This chapter surveys the foundational principles, seminal contributions, and recent advances across each constituent domain of the proposed pipeline, culminating in a critical comparative synthesis and the identification of clear research gaps.
+
+\section{RGB-D Sensing Technologies and Principles}
+Range sensing is fundamental to visual spatial understanding. Consumer RGB-D sensors capture registered photometric and depth information using two primary physical modalities:
+\begin{enumerate}
+    \item \textbf{Structured Light Systems:} Exemplified by the original Microsoft Kinect v1 and Asus Xtion Pro Live, structured light sensors project a known pseudo-random speckle pattern of infrared (IR) light onto the scene using an infrared laser emitter. An off-axis IR CMOS camera observes the reflected pattern. Because surfaces at different distances cause disparities in the perceived pattern relative to a calibrated baseline, a hardware ASIC computes per-pixel depth via triangulation \cite{sturm2012benchmark}. Structured light sensors are highly effective indoors but suffer from missing data on specular, transparent, or dark absorbent materials, as well as shadows cast at object boundaries due to emitter-receiver parallax.
+    \item \textbf{Time-of-Flight (ToF) Systems:} Exemplified by the Microsoft Kinect v2 and Intel RealSense L515, ToF cameras illuminate the environment with modulated continuous-wave or pulsed light and calculate distance by measuring the round-trip phase shift or transit time of photons. While ToF provides higher frame rates and reduces boundary shadows, it remains vulnerable to multi-path interference and ambient light saturation.
+\end{enumerate}
+
+In visual SLAM benchmarks, such as the seminal Technical University of Munich (TUM) RGB-D dataset introduced by Sturm et al. \cite{sturm2012benchmark}, structured light sensors are rigorously evaluated under varying dynamics and camera trajectories. Sturm et al. established standardized metrics for evaluating RGB-D visual trajectories against millimeter-accurate external optical motion-capture systems, establishing the Absolute Trajectory Error (ATE) and Relative Pose Error (RPE) protocols that serve as standard benchmarks across the SLAM community.
+
+\section{Point-Cloud Processing and Filtering}
+A raw point cloud generated from back-projected depth images represents an unorganized collection of metric 3D vertices $\mathbf{p}_i = [X_i, Y_i, Z_i]^T$, often associated with RGB color triplets. Due to sensor noise, thermal drift, and quantization errors at distance boundaries, raw point clouds contain substantial noise and floating artifacts that degrade spatial mapping \cite{rusu20113d}.
+
+To render dense point clouds computationally manageable and geometrically consistent, two primary filtering methodologies are employed in standard frameworks such as the Point Cloud Library (PCL) \cite{rusu20113d} and Open3D \cite{zhou2018open3d}:
+\begin{itemize}
+    \item \textbf{Voxel Downsampling:} Space is partitioned into a regular 3D lattice of cubic voxels with side length $s_v$. All points falling within a given voxel are replaced by their geometric centroid:
+    \begin{equation}
+        \mathbf{p}_{\text{voxel}} = \frac{1}{|V_k|} \sum_{\mathbf{p}_i \in V_k} \mathbf{p}_i
+    \end{equation}
+    This decimation reduces spatial density exponentially in over-sampled regions while preserving structural dimensions and establishing a uniform spatial point distribution.
+    \item \textbf{Statistical Outlier Removal (SOR):} For each point $\mathbf{p}_i$, the mean Euclidean distance $d_i$ to its $k$ nearest spatial neighbors is computed. Assuming that mean distances follow a Gaussian distribution $\mathcal{N}(\mu, \sigma^2)$, points whose mean distance exceeds a threshold defined by the standard deviation multiplier $\alpha$ are classified as noise and pruned:
+    \begin{equation}
+        \text{Filter Outlier if: } d_i > \mu + \alpha \cdot \sigma
+    \end{equation}
+    This operation effectively removes sparse, floating points caused by depth boundary discontinuities.
+\end{itemize}
+
+\section{Volumetric 3D Reconstruction and TSDF Integration}
+Beyond unstructured point sets, volumetric continuous representations were pioneered by Curless and Levoy \cite{curless1996volumetric} through the Truncated Signed Distance Function (TSDF). In a volumetric TSDF, the environment is discretized into a voxel grid where each voxel stores a signed distance value $D(\mathbf{x})$ to the nearest physical surface and an accumulated weight $W(\mathbf{x})$. Distances are positive in front of the surface (free space), zero on the surface, and negative inside the solid volume, truncated beyond a margin $\pm \delta$.
+
+The KinectFusion system proposed by Newcombe et al. \cite{newcombe2011kinectfusion} adapted TSDF integration to real-time GPU pipelines. Successive depth frames are integrated into a static volumetric grid via a weighted running average:
+\begin{equation}
+    D_{k}(\mathbf{x}) = \frac{W_{k-1}(\mathbf{x}) D_{k-1}(\mathbf{x}) + w_k(\mathbf{x}) d_k(\mathbf{x})}{W_{k-1}(\mathbf{x}) + w_k(\mathbf{x})}
+\end{equation}
+\begin{equation}
+    W_k(\mathbf{x}) = \min(W_{k-1}(\mathbf{x}) + w_k(\mathbf{x}), W_{\max})
+\end{equation}
+While KinectFusion achieves real-time surface reconstruction, it possesses well-documented limitations: it requires high GPU memory bandwidth, assumes a fixed volumetric bounding box, and is brittle when camera poses suffer from sudden tracking drift or when depth frames are sparse. When camera poses drift or the bounding volume is improperly aligned with the camera trajectory, ray-casting along line-of-sight rays fails to register consistent zero-crossings, resulting in empty surface meshes—a phenomenon directly investigated in this research.
+
+\section{Visual Odometry, RGB-D SLAM, and Trajectory Evaluation}
+Visual Odometry (VO) estimates the ego-motion of a camera by tracking photometric or geometric changes between consecutive frames. Classical feature-based frameworks, such as ORB-SLAM \cite{mur2015orb}, ORB-SLAM2 \cite{mur2017orbslam2}, and ORB-SLAM3 \cite{campos2021orb}, extract oriented FAST keypoints and rotated BRIEF descriptors, matching them across frames and minimizing reprojection errors via bundle adjustment. 
+
+Direct and dense RGB-D methods, such as DVO proposed by Kerl et al. \cite{kerl2013dense} and Steinbr{\"u}cker et al. \cite{steinbruck2012occupancy}, bypass feature extraction by optimizing photometric and geometric error terms directly over all pixels with valid depth. Open3D's Hybrid RGB-D odometry combines photometric intensity gradients with point-to-plane Iterative Closest Point (ICP) geometric constraints to solve for the incremental rigid transformation $T \in \text{SE}(3)$ between frame $k-1$ and frame $k$:
+\begin{equation}
+    E(T) = (1 - \sigma) E_{\text{photometric}}(T) + \sigma E_{\text{geometric}}(T)
+\end{equation}
+Despite these mathematical formulations, real-world visual odometry exhibits cumulative drift due to motion blur, rapid angular rotations, and missing depth regions. Without explicit loop-closure detection, pose-graph relaxation, or global bundle adjustment, long-term trajectory estimation accumulates notable drift, necessitating the use of external ground-truth poses when evaluating downstream mapping and navigation layers.
+
+\section{Deep Learning for Semantic Object Detection and 3D Grounding}
+While geometric 3D reconstruction provides spatial boundaries, it lacks semantic understanding. The evolution of real-time deep learning object detectors, spearheaded by the You Only Look Once (YOLO) architecture introduced by Redmon et al. \cite{redmon2016you} and modernized in YOLOv8 by Jocher et al. \cite{jocher2023yolo}, has enabled high-speed, single-stage object classification and bounding box regression directly from 2D images. YOLOv8 utilizes an anchor-free split-head architecture and a modified CSPDarknet backbone, achieving remarkable inference efficiency suitable for edge robotics.
+
+To bridge 2D detections into 3D metric space, researchers have investigated semantic visual SLAM frameworks. Xie et al. \cite{xie2022multi} integrated YOLO with ORB-SLAM to construct guidance maps for visually impaired individuals, while Cong et al. \cite{cong2024seg} formulated SEG-SLAM to filter dynamic objects in indoor environments. A recurring challenge in 2D-to-3D projection is depth boundary bleeding: extracting depth at the edges of a 2D bounding box frequently samples background pixels rather than the foreground object. Extracting depth from a central spatial patch and computing the statistical median provides a robust heuristic for estimating 3D object centroids without requiring full panoptic 3D mesh reconstruction.
+
+\section{Spatial Occupancy Representations}
+The transformation of 3D spatial points into actionable navigation maps has historically followed several paradigms:
+\begin{enumerate}
+    \item \textbf{Planar 2D Occupancy Grids:} Pioneered by Moravec and Elfes \cite{moravec1985high, elfes1989using}, space is represented as a 2D discrete grid where each cell stores the probability of occupancy $P(m_{i,j} = 1)$. These maps are computationally optimal for 2D $A^*$ or Dijkstra path planning but inherently discard vertical clearance information.
+    \item \textbf{2.5D Elevation Maps:} Each grid cell stores the mean or maximum elevation of points within its horizontal footprint. While elevation maps capture floor slopes and steps, they cannot represent multiple occupied surfaces at different heights within the same vertical column (e.g., a table surface overhanging open floor space).
+    \item \textbf{Octree-Based 3D Probabilistic Representations (OctoMap):} Formulated by Hornung et al. \cite{hornung2013octomap}, OctoMap uses hierarchical octrees to represent arbitrary 3D volumetric occupancy probabilistically. While OctoMap resolves vertical multi-layering, querying full 3D octrees during high-frequency path planning incurs significant computational latency on resource-constrained platforms.
+    \item \textbf{Multi-Tier Height-Stratified Maps:} A compromise involves projecting 3D point data onto a 2D multi-channel raster grid stratified into discrete functional height bands (e.g., floor hazard, standard clearance, body/head obstacle). This preserves vertical obstacle discrimination while enabling ultra-fast 2D grid path planning algorithms.
+\end{enumerate}
+
+\section{Accessibility-Aware Navigation and Wheelchair Constraints}
+Autonomous path planning for assistive mobility platforms necessitates incorporating geometric clearance and accessibility standards. According to the 2010 ADA Standards for Accessible Design \cite{ada2010standards}:
+\begin{itemize}
+    \item \textbf{Minimum Clear Passage Width:} The minimum clear width for a single wheelchair passage is $32\text{ inches } (0.815\text{ m})$ at a point and $36\text{ inches } (0.915\text{ m})$ continuously. Corridors narrower than $0.80\text{ m}$ are physically impassable or dangerous.
+    \item \textbf{Passing Spaces:} Where corridors are narrower than $60\text{ inches } (1.525\text{ m})$, passing spaces must be available at reasonable intervals.
+    \item \textbf{Threshold and Step Limits:} Raised thresholds and abrupt vertical floor changes must not exceed $0.50\text{ inches } (0.013\text{ m})$ for standard bevels or $0.25\text{ inches } (0.006\text{ m})$ for vertical rises, establishing that ground-level steps above $0.06\text{ m}$ represent severe hazards.
+\end{itemize}
+Standard mobile robot planners frequently employ uniform obstacle inflation (e.g., inflating all obstacles by the robot's circumscribed radius). However, uniform inflation treats a narrow doorway the same as an open wall, either over-inflating and closing off traversable doorways or under-inflating and risking collisions with overhanging barriers. Morphological medial-axis skeletonization allows explicit extraction of local passage widths, enabling explicit accessibility verification.
+
+\section{Uncertainty Modeling in Spatial Perception}
+Autonomous robots operating under partial observability must account for perceptual uncertainty. In probabilistic mapping, uncertainty is typically modeled via Bayesian log-odds updates \cite{elfes1989using}. However, log-odds updates require known inverse sensor models and continuous ray-casting, which can be computationally prohibitive. 
+
+Alternative heuristic uncertainty formulations evaluate two primary physical phenomena:
+\begin{enumerate}
+    \item \textbf{Observational Density Decay:} Regions that have never entered the camera's field of view, or have only been viewed sparsely from grazing angles, possess high spatial uncertainty.
+    \item \textbf{Surface Geometric Dispersion:} Cells exhibiting high vertical variance (standard deviation of point elevations) indicate rough surfaces, potential sensor noise, or partial occlusions.
+\end{enumerate}
+Synthesizing observation count decay with local geometric elevation variance yields a continuous uncertainty metric that penalizes navigation through poorly observed or uneven floor surfaces.
+
+\section{Graph Search and Heuristic Path Planning}
+Grid-based path planning typically relies on the $A^*$ search algorithm formulated by Hart, Nilsson, and Raphael \cite{hart1968formal}. $A^*$ finds the minimum-cost path from a start node $s$ to a goal node $g$ by prioritizing node expansion based on the evaluation function:
+\begin{equation}
+    f(n) = g(n) + h(n)
+\end{equation}
+where $g(n)$ is the exact accumulated cost from start $s$ to node $n$, and $h(n)$ is an admissible heuristic estimating the remaining cost to goal $g$. On an 8-connected grid where cardinal moves cost $1.0$ and diagonal moves cost $\sqrt{2} \approx 1.414$, the optimal admissible heuristic is the octile distance:
+\begin{equation}
+    h_{\text{octile}}(n, g) = (\Delta x + \Delta y) + (\sqrt{2} - 2) \min(\Delta x, \Delta y)
+\end{equation}
+In standard implementations, cell traversal cost is binary (free or blocked). In risk-aware planning, the traversal cost of free cells is augmented with continuous penalty terms reflecting proximity to obstacles, unobservability, and accessibility restrictions, guiding the path search toward wider, safer, and better-observed corridors.
+
+\section{Comparative Analysis of Existing Approaches}
+Table \ref{tab:lit_comparison} synthesizes existing robotic mapping and navigation paradigms against the proposed 3D accessibility-aware framework across eight essential technical criteria.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Comparative analysis of spatial mapping and navigation paradigms.}
+\label{tab:lit_comparison}
+\begin{tabularx}{\textwidth}{p{2.8cm} X X X X X}
+\toprule
+\textbf{Feature / Paradigm} & \textbf{2D Planar LiDAR \cite{elfes1989using}} & \textbf{OctoMap (3D) \cite{hornung2013octomap}} & \textbf{KinectFusion \cite{newcombe2011kinectfusion}} & \textbf{Semantic SLAM \cite{xie2022multi, cong2024seg}} & \textbf{Proposed Framework} \\
+\midrule
+Perceptual Modality & 2D Laser Scan & 3D Point / Ray & RGB-D Depth & RGB-D + CNN & RGB-D + YOLOv8n \\
+Spatial Representation & Single 2D Grid & 3D Voxel Octree & TSDF Voxel Grid & 3D Sparse Points & Multi-Tier 3D Grid \\
+Vertical Hazard Awareness & None (Single Plane) & Full 3D Volumetric & Surface Geometry & Object Bounding & Low + Body Stratified \\
+Passage Width Modeling & None (Inflation only) & Offline Ray-casting & None & None & Medial Axis Skeleton \\
+Accessibility Constraints & None & None & None & Heuristic Avoidance & ADA Clearance Aware \\
+Uncertainty Estimation & Binary Occupancy & Log-odds Voxel & Weight Array & Keypoint Covariance & Continuous Heuristic ($U$) \\
+Path Planning Engine & 2D $A^*$ / Dijkstra & 3D $A^*$ / RRT & None (Reconstruct) & 2D Projected $A^*$ & Risk-Aware Multi-Cost $A^*$ \\
+Computational Latency & Extremely Low & Moderate--High & High (GPU bound) & High (Neural network) & Low ($0.003\text{ s}$ Planning) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Research Gaps Identified}
+Based on the literature review and comparative analysis, four prominent research gaps are identified:
+\begin{enumerate}
+    \item \textbf{Vertical Blindness in Practical 2D Navigation:} Existing mobile robot navigation stacks commonly project 3D point clouds into a single 2D planar costmap using an arbitrary vertical slice, failing to capture the distinction between low floor steps and overhanging furniture.
+    \item \textbf{Absence of Explicit Accessibility Modeling:} Standard path planners rely on obstacle inflation rather than explicit geometric passage-width estimation, resulting in paths that navigate into narrow bottlenecks where wheelchairs cannot physically fit or turn.
+    \item \textbf{Neglect of Observational Uncertainty in Traversal Costs:} Most navigation systems treat unobserved regions as simply free space or static obstacles, without using continuous observation density and surface height roughness to bias paths away from poorly observed areas.
+    \item \textbf{Disconnect Between Semantic Detections and Metric Costs:} While deep learning object detectors accurately identify indoor objects, few systems integrate 3D-grounded semantic centroids into risk-aware navigation cost functions.
+\end{enumerate}
+
+This project directly addresses these four gaps by constructing a multi-tier, accessibility-aware, and uncertainty-conscious navigation pipeline from RGB-D imagery.

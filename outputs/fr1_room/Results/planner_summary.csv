@@ -1,0 +1,4 @@
+planner,n_tests,n_success,success_rate,time_s,expanded,path_len_m,hazard_hits,access_violations,min_clearance_m,uncertain_cells,mean_U
+Baseline (slice map),6,6,1.0,0.004,94.0,1.6,0.0,1.0,0.451,0.0,0.353
+Clearance 0.30 m,6,6,1.0,0.004,94.0,1.6,0.0,1.0,0.451,0.0,0.353
+Proposed (3D+access+uncertainty),6,6,1.0,0.008,203.5,1.621,0.0,0.0,0.472,0.0,0.387

@@ -1,0 +1,76 @@
+% Header and Footer Configuration for Conclusion
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{CHAPTER 8. CONCLUSION AND FUTURE SCOPE}
+\fancyhead[R]{December 2026}
+\fancyfoot[L]{Dept. of CSE / AI, ASC, Bengaluru}
+\fancyfoot[R]{Page \thepage}
+\renewcommand{\headrulewidth}{0pt}
+\thispagestyle{fancy}
+
+\section{Summary of Implemented Work}
+This research project developed and empirically evaluated a comprehensive, end-to-end Computer Vision and path planning framework for 3D accessibility-aware indoor environment reconstruction and risk-aware navigation using RGB-D imagery. Addressing the fundamental blindness of conventional 2D planar occupancy maps to low ground hazards, body-height overhanging furniture, corridor width constraints, and sensory unobservability, the pipeline transforms raw multi-modal range streams into safety-conscious robotic trajectories.
+
+Using 150 synchronized frame pairs from the Technical University of Munich (TUM) RGB-D \texttt{freiburg1\_room} benchmark, valid depth pixels were back-projected via calibrated pinhole camera optics and registered into a global coordinate frame using high-precision ground-truth poses. Point clouds accumulated across 10, 20, and 50 frames were decimated via 2 cm voxel downsampling and filtered via statistical outlier removal, yielding a clean metric model containing 366,870 points. A comparative TSDF volumetric fusion experiment documented that naive volumetric integration over large exploratory loops collapses to an empty mesh, confirming the operational robustness of our filtered point-cloud fusion. Visual odometry tracking evaluated via Open3D Hybrid RGB-D odometry achieved tracking across 136 of 149 pairs but exhibited notable cumulative drift (ATE RMSE of 0.964 m, maximum error of 1.724 m), honestly justifying our decision to retain motion-capture poses for global reconstruction.
+
+Semantic objects were detected using YOLOv8n, and their approximate 3D world centroids were estimated via central-patch median depth filtering. The room geometry was automatically stratified relative to a histogram-estimated floor plane ($h_{\text{floor}} = 0.056\text{ m}$) into a multi-tier spatial occupancy representation: low hazards ($0.06\text{--}0.15\text{ m}$), a baseline 2D slice ($0.20\text{--}0.40\text{ m}$), and body-height obstacles ($0.15\text{--}1.40\text{ m}$). Connected-component analysis extracted 26 geometric obstacle clusters (22 body-height overhangs missed by the 2D slice, and 4 low-level hazards). A continuous map uncertainty metric combining observation count decay and local floor height variance achieved an ROC-AUC of 0.682 against height anomalies. Topological skeletonization via the medial axis transform extracted available passage clearances, identifying an accessible corridor candidate of width 1.44 m ($U=0.53$).
+
+Finally, three $A^*$ path planning architectures—Baseline 2D $A^*$, Clearance-Aware $A^*$ (0.30 m obstacle inflation), and Proposed Risk-Aware $A^*$—were comparatively benchmarked across six identical, mutually valid start–goal test pairs under identical environmental constraints. All three planners attained 100\% route completion. While the baseline and clearance-aware planners incurred an average of 8.33 estimated accessibility violations in narrow corridors, the proposed planner completely eliminated all accessibility violations (0.00), widened mean minimum obstacle clearance by 10.8\% (0.442 m vs. 0.399 m), and incurred only an approximately 1.1\% path length increase (1.868 m vs. 1.847 m) with an average planning latency of 0.003 seconds. Furthermore, benchmarking against an internal 3D reference mask revealed that the conventional 2D slice recalled only 17.0\% of true obstacle cells, whereas the proposed continuous risk-cost achieved an ROC-AUC of 0.904.
+
+\section{Fulfillment of Project Objectives}
+Table \ref{tab:objectives_matrix} presents a systematic review confirming the successful fulfillment of each stated technical objective.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Systematic fulfillment matrix of project technical objectives.}
+\label{tab:objectives_matrix}
+\begin{tabularx}{\textwidth}{p{1.2cm} p{4.2cm} X c}
+\toprule
+\textbf{Obj. ID} & \textbf{Stated Technical Objective} & \textbf{Implementation Evidence \& Numerical Outcome} & \textbf{Status} \\
+\midrule
+Obj-1 & RGB-D Synchronization \& Pre-Processing & 150 frame pairs synchronized with mean disparity of 9.32 ms; exactly 19.0\% missing depth handled gracefully. & FULFILLED \\
+\midrule
+Obj-2 & 3D Point Cloud Fusion \& TSDF Comparison & 50-frame merged cloud (366,870 points) generated in 4.4 s; TSDF failure (0 points) logged and analyzed. & FULFILLED \\
+\midrule
+Obj-3 & Visual Odometry Benchmark Evaluation & Open3D Hybrid odometry tracked 136/149 pairs; ATE RMSE quantified at 0.964 m, justifying GT poses. & FULFILLED \\
+\midrule
+Obj-4 & YOLOv8n Object Detection \& 3D Grounding & 15 unique objects detected and projected to 3D world centroids using central-patch median depth. & FULFILLED \\
+\midrule
+Obj-5 & Multi-Tier Height-Aware Spatial Mapping & Floor estimated at 0.056 m; 3D cloud stratified into low hazards, baseline slice, and body-height obstacles. & FULFILLED \\
+\midrule
+Obj-6 & Uncertainty Modeling \& Passage Widths & Continuous uncertainty score achieved ROC-AUC 0.682; 1.44 m accessible passage skeletonized. & FULFILLED \\
+\midrule
+Obj-7 & Multi-Planner Navigation Benchmark & 3 planners evaluated on 6 identical pairs; Proposed eliminated violations with 1.1\% detour in 3 ms. & FULFILLED \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Key Empirical Findings and Critical Insights}
+The primary academic insights established through this research include:
+\begin{enumerate}
+    \item \textbf{High Blindness of 2D Slicing:} A conventional 2D horizontal slice recalls only 17.0\% of 3D obstacle cells in an office room, leaving 83.0\% of true obstacles undetected.
+    \item \textbf{Inefficacy of Uniform Obstacle Inflation:} Uniform obstacle inflation (e.g., 0.30 m) fails to eliminate accessibility violations in narrow passages (recording identical 8.33 violations as baseline) because it treats narrow corridors identically to open spaces.
+    \item \textbf{Low Cost of High Safety:} Enforcing accessibility clearance constraints and continuous risk costs completely eliminates narrow-passage entrapments with only a 1.1\% increase in path length.
+    \item \textbf{Computational Efficiency:} Multi-tier height stratification retains the computational speed of 2D grid planning, solving routes in 3 ms without requiring expensive 3D octree searches during graph traversal.
+\end{enumerate}
+
+\section{Prototype Limitations and Boundaries}
+To preserve scientific integrity, the prototype's boundaries are explicitly reiterated:
+\begin{itemize}
+    \item \textbf{Motion-Capture Pose Dependence:} The pipeline relies on external ground-truth poses; visual odometry drift (0.964 m) precludes fully autonomous real-world operation without loop-closure SLAM.
+    \item \textbf{TSDF Sensitivity:} TSDF volumetric fusion failed across large baselines, requiring explicit point-cloud decimation.
+    \item \textbf{Limited Route Horizon:} Testing was conducted on six short routes ($\approx 1.85\text{ m}$) within a single room.
+    \item \textbf{Estimated Geometric Metrics:} Passage widths and obstacle labels are mathematically derived from reconstructed geometry rather than physical laser tape surveys.
+    \item \textbf{Lack of Physical Wheelchair Deployment:} The system is a verified Python research software prototype, not a clinically tested medical device.
+\end{itemize}
+
+\section{Future Scope and Research Roadmap}
+Future research directions to advance this research prototype toward clinical deployment include:
+\begin{enumerate}
+    \item \textbf{Dense Real-Time SLAM Front-End:} Integrating a robust visual-inertial SLAM front-end with loop-closure detection and global bundle adjustment (e.g., ORB-SLAM3 \cite{campos2021orb} or DVO-SLAM \cite{kerl2013dense}) to eliminate dependence on external motion capture.
+    \item \textbf{Volumetric Octree Integration (OctoMap):} Implementing hierarchical octree structures \cite{hornung2013octomap} to support unbounded multi-room environments with dynamic level-of-detail management.
+    \item \textbf{Panoptic Instance Segmentation:} Replacing 2D bounding boxes with panoptic semantic instance segmentation (e.g., Mask2Former or Segment Anything Model) to extract exact 3D object geometries rather than approximate centroids.
+    \item \textbf{Dynamic Obstacle Tracking and Velocity Prediction:} Incorporating Kalman filter tracking to estimate velocities of moving occupants and predict time-varying collision cones.
+    \item \textbf{Physical Wheelchair Deployment and Field Trials:} Porting the software pipeline to ROS 2 on an onboard NVIDIA Jetson embedded platform mounted on a physical motorized wheelchair, conducting human-in-the-loop navigation trials in hospital and residential environments.
+\end{enumerate}

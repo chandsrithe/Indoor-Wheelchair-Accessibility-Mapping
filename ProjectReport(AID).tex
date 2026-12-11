@@ -1,0 +1,248 @@
+% AMRITA UNIVERSITY B.Tech Project Template
+\documentclass[a4paper, 12pt]{report}
+\usepackage[margin=0.8in]{geometry}  % Set margins
+\setlength{\headheight}{15pt}
+\addtolength{\topmargin}{-3pt}
+\usepackage{amsmath, amsfonts, amssymb}  % Math-related packages
+\usepackage{graphicx}  % To include graphics
+\usepackage[english]{babel}
+\usepackage[autostyle, english=american]{csquotes}
+\usepackage{setspace}  % Line spacing control
+\usepackage{xcolor}  % For text coloring
+\usepackage{cite}  % For citations
+\usepackage{fancyhdr}  % Custom header/footer
+\usepackage{titletoc}  % Control table of contents formatting
+\usepackage{titlesec}
+\usepackage{ragged2e}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{multirow}
+\usepackage{float}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+
+\graphicspath{{images/}}  % Directory for images
+\onehalfspacing  % Set line spacing to 1.5
+\setcounter{tocdepth}{3}
+\titleformat{\chapter}[display]{\bfseries\filcenter}{\huge\chaptername~\thechapter}{3.8ex}{\Huge}
+
+%-------------------------------------------------------------
+\begin{document}
+\pagenumbering{gobble}  % Suppress page numbering on title page
+\thispagestyle{empty}
+
+\begin{large}
+    \begin{center}
+        {\Large\bfseries 3D ACCESSIBILITY-AWARE INDOOR ENVIRONMENT RECONSTRUCTION AND RISK-AWARE NAVIGATION USING RGB-D IMAGES}\\
+        \vspace{1.0cm}
+        \textbf{A PROJECT REPORT \\ (23AID304 COMPUTER VISION)} \\
+        \vspace{1.0cm}
+        \textbf{Submitted by} \\
+        \vspace{1.2cm}
+        {\Large BL.AI.U4AID24xxx \hspace{1cm} [Student Name 1]} \\
+        \vspace{0.4cm}
+        {\Large BL.AI.U4AID24xxx \hspace{1cm} [Student Name 2]} \\
+        \vspace{1.5cm}
+
+        {\Large\bfseries{BACHELOR OF TECHNOLOGY}} \\
+        \vspace{0.8cm}
+        \textbf{IN} \\
+        \vspace{0.8cm}
+        {\Large\textbf{ARTIFICIAL INTELLIGENCE AND DATA SCIENCE}} \\
+        \vspace{1.5cm}
+
+        \includegraphics[scale=0.5]{univA.png} \\
+        \vspace{1.0cm}
+        AMRITA SCHOOL OF ARTIFICIAL INTELLIGENCE\\
+        {AMRITA VISHWA VIDYAPEETHAM} \\
+        {BENGALURU - 560 035} \\
+        \vspace{0.3cm}
+        {December 2026}
+    \end{center}
+\end{large}
+
+\newpage
+%-------------------------------------------------------------
+% Bonafide Certificate
+\begin{center}
+    {\large AMRITA VISHWA VIDYAPEETHAM}\\
+    \vspace{0.2cm}
+    {\large AMRITA SCHOOL OF ARTIFICIAL INTELLIGENCE}\\
+    \vspace{0.2cm}
+    {\large BENGALURU - 560 035}\\
+    \vspace{0.5cm}
+    \includegraphics[scale=0.4]{univA.png}\\
+
+    \vspace{0.5cm}
+    {\large\bfseries BONAFIDE CERTIFICATE}\\[0.5cm]
+
+    This is to certify that the project report entitled \textbf{“3D Accessibility-Aware Indoor Environment Reconstruction and Risk-Aware Navigation Using RGB-D Images”} submitted by
+
+    \begin{center}
+        {\Large
+        \begin{tabular}{ll}
+            BL.AI.U4AID24xxx & [Student Name 1] \\
+            BL.AI.U4AID24xxx & [Student Name 2] \\
+        \end{tabular}
+        }
+    \end{center}
+
+    \justify {in partial fulfillment of the requirements of the course 23AID304 - Computer Vision, as part of the Bachelor of Technology degree in \textbf{“ARTIFICIAL INTELLIGENCE AND DATA SCIENCE”}, is a bonafide record of the work carried out under my guidance and supervision at Amrita School of Computing and Amrita School of Artificial Intelligence, Bengaluru.}
+
+    \vspace{1.5cm}
+
+    \makebox[\textwidth]{\hfill Prof. Supriya M. / [Faculty Guide Name]}\\
+    \makebox[\textwidth]{\hfill Course Faculty / Project Guide}\\
+    \makebox[\textwidth]{\hfill Dept. of Computer Science and Engineering / AI}\\
+    \makebox[\textwidth]{\hfill Amrita School of Computing, Bengaluru}\\
+    \makebox[\textwidth]{\hfill Amrita Vishwa Vidyapeetham, India}\\
+
+    \vspace{2.0cm}
+
+    This project report was evaluated on \rule{3.5cm}{0.4pt}
+
+    \vspace{1.5cm}
+
+    \makebox[\textwidth]{Examiner 1: \rule{4cm}{0.4pt} \hfill Examiner 2: \rule{4cm}{0.4pt}}
+\end{center}
+
+%-------------------------------------------------------------
+% Acknowledgements
+\clearpage
+\pagenumbering{roman}
+\setcounter{page}{1}
+
+\begin{center}
+    \Large\bfseries{ACKNOWLEDGEMENTS}
+\end{center}
+\addcontentsline{toc}{chapter}{ACKNOWLEDGEMENTS}
+
+The satisfaction that accompanies the successful completion of any technical endeavour would be incomplete without expressing our deepest gratitude to all individuals whose constant guidance, constructive feedback, and academic encouragement made this project possible.\\
+
+First and foremost, we offer our humble and sincere pranams at the lotus feet of \textbf{“AMMA,” SATGURU SRI MATA AMRITANANDAMAYI DEVI}, Chancellor of Amrita Vishwa Vidyapeetham, whose boundless grace, spiritual inspiration, and benign blessings have guided us throughout our academic journey.\\
+
+We express our sincere gratitude to \textbf{Prof. Manoj P.}, Director, Amrita Vishwa Vidyapeetham, Bengaluru Campus, for providing state-of-the-art infrastructural and academic facilities. We extend our earnest thanks to \textbf{Prof. Gopalakrishnan E. A.}, Chairperson \& Principal, Amrita School of Computing and Amrita School of Artificial Intelligence, Bengaluru, for fostering an intellectually stimulating learning environment and promoting innovative project-based learning.\\
+
+We are deeply indebted to our course faculty and project guide, \textbf{Prof. Supriya M. / [Faculty Guide Name]}, Department of Computer Science and Engineering / Artificial Intelligence, for invaluable mentorship, constructive technical critique, insightful suggestions, and steadfast encouragement during the formulation, implementation, and rigorous evaluation of this research project.\\
+
+We also extend our sincere appreciation to the laboratory staff, academic peers, and departmental colleagues for their constant cooperation and technical discourse.\\
+
+Finally, we express our profound love and gratitude to our parents and families, whose unconditional support, sacrifices, and enduring faith have been the bedrock of all our accomplishments.
+
+\vspace{1.5cm}
+\begin{flushright}
+    \textbf{[Student Name 1]} \\
+    \textbf{[Student Name 2]}
+\end{flushright}
+
+%-------------------------------------------------------------
+% Abstract
+\clearpage
+\begin{center}
+    \Large\bfseries{ABSTRACT}
+\end{center}
+\addcontentsline{toc}{chapter}{ABSTRACT}
+\justify
+
+Conventional robotic navigation frameworks rely heavily on 2D planar occupancy grids generated from planar laser rangefinders or single horizontal depth slices. While computationally efficient, these planar representations suffer from fundamental perceptual limitations: they are blind to low-lying ground obstacles (e.g., thresholds, dropped objects, and cables) that can overturn or stall wheeled mobility aids, fail to register protruding or overhanging barriers at body and head height (e.g., tabletop overhangs and wall cabinets), provide no explicit validation of whether passages meet geometric accessibility clearance standards, and lack awareness of sensory unobservability. This project develops and evaluates an end-to-end, accessibility-aware indoor environment reconstruction and risk-conscious path planning pipeline from raw RGB-D imagery. 
+
+Using the benchmark TUM RGB-D dataset (\texttt{freiburg1\_room} sequence), 150 temporally synchronized RGB and 16-bit depth frames (mean sync disparity of 9.32 ms) are back-projected via calibrated pinhole camera intrinsics and transformed into world coordinates using high-precision ground-truth poses. Merged point clouds of 10, 20, and 50 frames are filtered via voxel downsampling ($0.02\text{ m}$) and statistical outlier removal, yielding a dense 3D representation of 366,870 points. A comparative volumetric TSDF fusion experiment reveals that naive volumetric integration over long uncalibrated loops collapses to an empty mesh, confirming the operational necessity of our filtered point-cloud fusion. Visual odometry evaluated via Open3D Hybrid RGB-D odometry achieves tracking across 136 of 149 sequential pairs but exhibits notable drift (Absolute Trajectory Error RMSE of 0.964 m, maximum error of 1.724 m), honestly justifying our decision to retain ground-truth poses and position this system as a research prototype rather than a complete SLAM solution. 
+
+Objects are detected using YOLOv8n, and approximate 3D world centroids are estimated by extracting the median valid depth from the central 50\% bounding box patch and back-projecting through the camera model. The reconstructed room geometry is stratified relative to a histogram-estimated floor plane ($h_{\text{floor}} = 0.056\text{ m}$) into a multi-tier spatial occupancy representation: a conventional 2D slice ($0.20\text{--}0.40\text{ m}$), a body-height barrier layer ($0.15\text{--}1.40\text{ m}$), and a low-hazard layer ($0.06\text{--}0.15\text{ m}$). Connected-component analysis identifies 26 geometric obstacle clusters (22 body-height overhangs missed by the 2D slice, and 4 low-level hazards). A continuous map uncertainty score combining observation frequency decay and local floor surface roughness achieves an ROC-AUC of 0.682 against height anomalies. Passage widths are estimated using medial axis skeletonization of the observed free space, identifying an accessible corridor candidate of width 1.44 m ($U=0.53$). 
+
+Three A* navigation architectures—conventional Baseline 2D A*, Clearance-Aware A* (0.30 m obstacle inflation), and the Proposed Accessibility- and Uncertainty-Aware A*—are comparatively evaluated across six identical, mutually reachable start–goal test routes. All planners attain 100\% route completion (6/6). While both baseline and clearance-aware planners incur an average of 8.33 estimated accessibility violations in narrow corridors, the proposed planner completely eliminates all accessibility violations (0.00), increases mean minimum obstacle clearance from 0.399 m to 0.442 m (+10.8\%), and requires only an approximately 1.1\% path length increase (1.868 m vs. 1.847 m) with an average planning latency of 0.003 s. Furthermore, against a 3D-derived reference obstacle mask, the conventional 2D slice recalls only 17.0\% of true obstacle cells, whereas the proposed continuous risk-cost achieves an ROC-AUC of 0.904. These results substantiate that height stratification and accessibility constraints significantly enhance assistive navigation safety with negligible path overhead.
+
+%-------------------------------------------------------------
+% Front matter lists
+\clearpage
+\renewcommand{\contentsname}{TABLE OF CONTENTS}
+\pagenumbering{roman}
+\setcounter{page}{4}
+\tableofcontents
+
+\clearpage
+\listoffigures
+\addcontentsline{toc}{chapter}{LIST OF FIGURES}
+
+\clearpage
+\listoftables
+\addcontentsline{toc}{chapter}{LIST OF TABLES}
+
+\clearpage
+\chapter*{ABBREVIATIONS}
+\addcontentsline{toc}{chapter}{ABBREVIATIONS}
+\vspace{1.0cm}
+
+\begin{tabular}{p{3.0cm} p{1.0cm} p{11.0cm}}
+\textbf{RGB-D} & -- & Red, Green, Blue, and Depth \\
+\textbf{TSDF}  & -- & Truncated Signed Distance Function \\
+\textbf{SLAM}  & -- & Simultaneous Localization and Mapping \\
+\textbf{VO}    & -- & Visual Odometry \\
+\textbf{ATE}   & -- & Absolute Trajectory Error \\
+\textbf{RMSE}  & -- & Root Mean Square Error \\
+\textbf{ICP}   & -- & Iterative Closest Point \\
+\textbf{YOLO}  & -- & You Only Look Once \\
+\textbf{PCL}   & -- & Point Cloud Library \\
+\textbf{FoV}   & -- & Field of View \\
+\textbf{DoF}   & -- & Degrees of Freedom \\
+\textbf{RANSAC}& -- & Random Sample Consensus \\
+\textbf{ROC}   & -- & Receiver Operating Characteristic \\
+\textbf{AUC}   & -- & Area Under the Curve \\
+\textbf{ADA}   & -- & Americans with Disabilities Act \\
+\textbf{EDT}   & -- & Euclidean Distance Transform \\
+\textbf{MAT}   & -- & Medial Axis Transform \\
+\textbf{SE(3)} & -- & Special Euclidean Group in 3 Dimensions \\
+\textbf{GPU}   & -- & Graphics Processing Unit \\
+\textbf{ToF}   & -- & Time of Flight \\
+\textbf{IR}    & -- & Infrared \\
+\textbf{TUM}   & -- & Technical University of Munich \\
+\end{tabular}
+
+%-------------------------------------------------------------
+% Arabic page numbering for main body
+\clearpage
+\pagenumbering{arabic}
+\setcounter{page}{1}
+
+\chapter{INTRODUCTION}
+\input{chapters/chapter1}
+
+\chapter{LITERATURE REVIEW}
+\input{chapters/chapter2}
+
+\chapter{SYSTEM SPECIFICATIONS}
+\input{chapters/chapter3}
+
+\chapter{SYSTEM DESIGN}
+\input{chapters/chapter4}
+
+\chapter{SYSTEM IMPLEMENTATION}
+\input{chapters/chapter5}
+
+\chapter{SYSTEM TESTING}
+\input{chapters/chapter6}
+
+\chapter{RESULTS AND ANALYSIS}
+\input{chapters/chapter7}
+
+\chapter{CONCLUSION AND FUTURE SCOPE}
+\input{chapters/conclusion}
+
+%-------------------------------------------------------------
+% References
+\clearpage
+\renewcommand{\bibname}{REFERENCES}
+\bibliographystyle{ieeetr}
+\addcontentsline{toc}{chapter}{REFERENCES}
+\bibliography{mybib}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{REFERENCES}
+\fancyhead[R]{December 2026}
+\fancyfoot[L]{Dept. of CSE / AI, ASC, Bengaluru}
+\fancyfoot[R]{Page \thepage}
+\renewcommand{\headrulewidth}{0pt}
+\thispagestyle{fancy}
+
+\end{document}
